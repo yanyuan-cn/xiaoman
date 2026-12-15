@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/dates.dart';
+import '../../core/media.dart';
 import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
@@ -37,6 +38,7 @@ class _WishDetailPageState extends State<WishDetailPage> {
   bool _saving = false;
   bool _saved = false;
   bool _loadingImage = false;
+  bool _deleteOriginal = false;
 
   bool get _isEditing => widget.wish != null;
 
@@ -120,6 +122,7 @@ class _WishDetailPageState extends State<WishDetailPage> {
 
       if (!mounted) return;
       setState(() => _loadingImage = false);
+      final String? originalUri = _originalUriOf(f);
       // pickAndCrop 会把原图留在应用目录里，之后「重新裁切」用得到
       final String? cropped = await pickAndCrop(context, srcPath);
       if (!mounted || cropped == null) return;
@@ -129,10 +132,32 @@ class _WishDetailPageState extends State<WishDetailPage> {
       if (old != null && old != cropped) await deleteWishImage(old);
       if (!mounted) return;
       setState(() => _imagePath = cropped);
+      if (_deleteOriginal) {
+        if (originalUri == null) {
+          _toast('没找到相册原图，原图仍保留');
+        } else {
+          final bool ok = await GalleryMedia.deleteOriginal(originalUri);
+          if (!mounted) return;
+          _toast(ok ? '已删除相册原图' : '原图没删掉，请在相册里手动删除');
+        }
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _loadingImage = false);
       _toast('选图失败：$e');
+    }
+  }
+
+  /// file_picker 的 PlatformFile 在 Android 上带 safHandle，里面才是相册原图 URI
+  String? _originalUriOf(PlatformFile f) {
+    try {
+      final Object? handle = (f as dynamic).safHandle;
+      if (handle == null) return null;
+      final Object? uri = (handle as dynamic).uri;
+      final String s = uri?.toString() ?? '';
+      return s.isEmpty ? null : s;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -241,7 +266,9 @@ class _WishDetailPageState extends State<WishDetailPage> {
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
         children: <Widget>[
           _imageCard(),
-          const SizedBox(height: 16),
+          const SizedBox(height: 4),
+          _deleteOriginalRow(),
+          const SizedBox(height: 12),
           XmField(
             controller: _name,
             label: '名称',
@@ -370,6 +397,31 @@ class _WishDetailPageState extends State<WishDetailPage> {
                   ),
                 ),
               ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _deleteOriginalRow() {
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () => setState(() => _deleteOriginal = !_deleteOriginal),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: <Widget>[
+            Checkbox(
+              value: _deleteOriginal,
+              onChanged: (bool? v) =>
+                  setState(() => _deleteOriginal = v ?? false),
+              activeColor: Xm.brand,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
+            ),
+            const SizedBox(width: 6),
+            Text('上传后删除相册中的原图',
+                style: Xm.text(12.5, FontWeight.w400, color: Xm.ink2)),
           ],
         ),
       ),

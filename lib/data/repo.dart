@@ -524,12 +524,11 @@ class Repo {
 
   /// 按给定顺序重排账户（长按拖动排序用）。
   Future<void> reorderAccounts(List<int> idsInOrder) async {
-    final int now = DateTime.now().millisecondsSinceEpoch;
     await db.transaction((Transaction txn) async {
       for (int i = 0; i < idsInOrder.length; i++) {
         await txn.update(
           'accounts',
-          <String, Object?>{'sort': i, 'updated_at': now},
+          <String, Object?>{'sort': i},
           where: 'id = ?',
           whereArgs: <Object>[idsInOrder[i]],
         );
@@ -545,7 +544,7 @@ class Repo {
     final List<Map<String, Object?>> rows = await db.query(
       'wishes',
       where: includeBought ? null : 'bought = 0',
-      orderBy: 'bought ASC, target_at IS NULL, target_at ASC, id DESC',
+      orderBy: 'bought ASC, sort ASC, target_at IS NULL, target_at ASC, id DESC',
     );
     return rows.map(Wish.fromMap).toList(growable: false);
   }
@@ -558,6 +557,14 @@ class Repo {
     String? imagePath,
   }) async {
     final int now = DateTime.now().millisecondsSinceEpoch;
+    final List<Map<String, Object?>> rows = await db.query(
+      'wishes',
+      columns: <String>['sort'],
+      orderBy: 'sort DESC',
+      limit: 1,
+    );
+    final int nextSort =
+        rows.isEmpty ? 0 : ((rows.first['sort'] as num?)?.toInt() ?? 0) + 1;
     return db.insert('wishes', <String, Object?>{
       'name': name,
       'price': price,
@@ -565,6 +572,7 @@ class Repo {
       'note': note,
       'image_path': imagePath,
       'bought': 0,
+      'sort': nextSort,
       'created_at': now,
       'updated_at': now,
     });
@@ -609,6 +617,20 @@ class Repo {
 
   Future<void> deleteWish(int id) async {
     await db.delete('wishes', where: 'id = ?', whereArgs: <Object>[id]);
+  }
+
+  /// 按给定顺序重排计划（长按拖动排序用）。
+  Future<void> reorderWishes(List<int> idsInOrder) async {
+    await db.transaction((Transaction txn) async {
+      for (int i = 0; i < idsInOrder.length; i++) {
+        await txn.update(
+          'wishes',
+          <String, Object?>{'sort': i},
+          where: 'id = ?',
+          whereArgs: <Object>[idsInOrder[i]],
+        );
+      }
+    });
   }
 
   // ------------------------------------------------------------------
@@ -1124,4 +1146,3 @@ class Repo {
     return (rows.first['n'] as num?)?.toInt() ?? 0;
   }
 }
-

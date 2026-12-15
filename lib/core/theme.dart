@@ -222,20 +222,41 @@ class Xm {
     colors: <Color>[Color(0xFFFFE7BE), Color(0xFFE9B96F)],
   );
 
+  /// 白卡表面的极轻渐变：左上受光、右下压暗，让卡片有「材质」而不是纯白块
+  static LinearGradient get cardGradient => LinearGradient(
+        begin: Alignment(-0.55, -1),
+        end: Alignment(0.45, 1),
+        colors: _dark
+            ? const <Color>[Color(0xFF1C2A24), Color(0xFF141F1A)]
+            : const <Color>[Color(0xFFFFFFFF), Color(0xFFF7FAF7)],
+      );
+
+  /// 卡片描边（几乎看不见的一条亮边）
+  static Color get cardBorder =>
+      _dark ? const Color(0x14FFFFFF) : const Color(0x0D12211A);
+
   // ---------------- 阴影（§2.5，只有三档） ----------------
   static List<BoxShadow> get cardShadow => <BoxShadow>[
         BoxShadow(
-          color: _dark ? const Color(0x40000000) : const Color(0x0A12211A),
-          blurRadius: _dark ? 2 : 2,
-          offset: const Offset(0, 1),
+          color: _dark ? const Color(0x47000000) : const Color(0x1112211A),
+          blurRadius: _dark ? 16 : 18,
+          spreadRadius: -6,
+          offset: const Offset(0, 8),
+        ),
+        BoxShadow(
+          color: _dark ? const Color(0x2E000000) : const Color(0x0A12211A),
+          blurRadius: 4,
+          offset: const Offset(0, 2),
         ),
       ];
 
   static const List<BoxShadow> heroShadow = <BoxShadow>[
     BoxShadow(
-        color: Color(0x731F4C37), blurRadius: 30, spreadRadius: -12,
-        offset: Offset(0, 12)),
-    BoxShadow(color: Color(0x241F4C37), blurRadius: 6, offset: Offset(0, 2)),
+        color: Color(0x801F4C37), blurRadius: 36, spreadRadius: -14,
+        offset: Offset(0, 18)),
+    BoxShadow(
+        color: Color(0x331F4C37), blurRadius: 10, spreadRadius: -2,
+        offset: Offset(0, 4)),
   ];
 
   static const List<BoxShadow> fabShadow = <BoxShadow>[

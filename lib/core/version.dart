@@ -1,7 +1,7 @@
 /// 版本信息。改了 pubspec 里的 version，这里也要同步改。
 const String kAppName = '小满';
-const String kAppVersion = '2.9.0';
-const int kAppBuild = 39;
+const String kAppVersion = '2.10.0';
+const int kAppBuild = 40;
 
 /// 更新清单地址。只认这一个地址，不再做多线路切换。
 const String kUpdateManifestUrl =
@@ -14,6 +14,12 @@ const String kReleasePageUrl =
 const String kRepoUrl = 'https://github.com/yanyuan-cn/xiaoman';
 
 const String kChangelog = '''
+2.10.0
+· 材质升级：卡片加了柔和渐变与细亮边、多层阴影，图标块和色块有了立体渐变，首页主卡更有层次
+· 计划上传图片时可以勾选「上传后删除相册中的原图」，裁切完成后会尝试删除相册原图（系统可能弹一次确认）
+· 计划列表支持拖动排序：长按任意一条计划即可拖动，顺序会保存
+· 修复资产 / 负债账户长按拖动排序后不生效的问题
+
 2.9.0
 · 更新机制重做：启动自动检查新版本，弹窗里可选「立即更新」或「后台下载」
 · 关闭弹窗后更新会在后台下载，下好后再提示安装

@@ -2,7 +2,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 const String kDbName = 'xiaoman.db';
-const int kDbVersion = 6;
+const int kDbVersion = 7;
 
 /// 内置的账户类型。`accounts.type` 里存的是**名字**，不是 key，
 /// 这样用户改名时只需要 UPDATE 一次，不用维护一张映射表。
@@ -154,6 +154,7 @@ const List<String> _schema = <String>[
     note TEXT,
     image_path TEXT,
     bought INTEGER NOT NULL DEFAULT 0,
+    sort INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   )
@@ -296,6 +297,19 @@ Future<void> _upgrade(Database db, int oldVersion, int newVersion) async {
         updated_at INTEGER NOT NULL
       )
     ''');
+  }
+
+  // v7：计划支持拖动排序
+  if (oldVersion < 7) {
+    final List<String> columns = <String>[
+      for (final Map<String, Object?> r in await db.rawQuery(
+          'PRAGMA table_info(wishes)'))
+        r['name']! as String,
+    ];
+    if (!columns.contains('sort')) {
+      await db.execute(
+          'ALTER TABLE wishes ADD COLUMN sort INTEGER NOT NULL DEFAULT 0');
+    }
   }
 }
 const List<List<String>> _seedAccounts = <List<String>>[

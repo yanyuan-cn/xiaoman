@@ -1,8 +1,8 @@
 {
-  "versionCode": 39,
-  "versionName": "2.9.0",
-  "apkUrl": "https://github.com/yanyuan-cn/xiaoman/releases/download/v2.9.0/app-release.apk",
-  "sha256": "63E0E97142E07E6178A8BCBC9AB3D23EF21D42589D8CFB7C62CC0D472A325744",
+  "versionCode": 40,
+  "versionName": "2.10.0",
+  "apkUrl": "https://github.com/yanyuan-cn/xiaoman/releases/download/v2.10.0/app-release.apk",
+  "sha256": "3A1DF43F906770427DC0860D47BD6791C18D17BFF87E69CA6FDD1F4940A3BA65",
   "url": "https://github.com/yanyuan-cn/xiaoman/releases",
-  "notes": "2.9.0：更新机制重做，启动自动检查新版本并弹窗；可立即更新或后台下载，下载支持断点续传与 SHA-256 校验，只保留单一更新地址；精简界面中的多余说明文案。"
+  "notes": "2.10.0：材质升级（卡片渐变/细边/多层阴影，图标块与主卡更立体）；计划上传图片可勾选「上传后删除相册中的原图」；计划列表支持长按拖动排序并保存；修复资产/负债账户长按拖动排序不生效的问题。"
 }

@@ -37,9 +37,10 @@ class XmCard extends StatelessWidget {
     return Container(
       margin: margin,
       decoration: BoxDecoration(
-        color: Xm.surface,
+        gradient: Xm.cardGradient,
         borderRadius: BorderRadius.circular(radius),
         boxShadow: Xm.cardShadow,
+        border: Border.all(color: Xm.cardBorder, width: 0.8),
       ),
       clipBehavior: clip ? Clip.antiAlias : Clip.none,
       child: Padding(padding: padding, child: child),
@@ -84,6 +85,20 @@ class XmHeroCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(radius),
         boxShadow: Xm.heroShadow,
         gradient: gradient,
+      ),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[
+            Colors.white.withValues(alpha: 0.10),
+            Colors.transparent,
+            Colors.black.withValues(alpha: 0.12),
+          ],
+          stops: const <double>[0, 0.42, 1],
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
@@ -158,8 +173,23 @@ class XmIconBlock {
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: Xm.brandLL,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[Xm.brandL, Xm.brandLL],
+        ),
         borderRadius: BorderRadius.circular(radius),
+        border: Border.all(
+            color: Xm.brand.withValues(alpha: Xm.isDark ? 0.22 : 0.12),
+            width: 0.7),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: Xm.brand.withValues(alpha: Xm.isDark ? 0.28 : 0.14),
+            blurRadius: 8,
+            spreadRadius: -2,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
       child: Text(
         text.isEmpty ? '·' : text.substring(0, 1),
@@ -179,8 +209,23 @@ class XmIconBlock {
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: Xm.brandLL,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[Xm.brandL, Xm.brandLL],
+        ),
         borderRadius: BorderRadius.circular(radius),
+        border: Border.all(
+            color: Xm.brand.withValues(alpha: Xm.isDark ? 0.22 : 0.12),
+            width: 0.7),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: Xm.brand.withValues(alpha: Xm.isDark ? 0.28 : 0.14),
+            blurRadius: 8,
+            spreadRadius: -2,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
       child: Icon(icon, size: iconSize, color: Xm.brand),
     );
@@ -778,9 +823,10 @@ class XmSegmented<T> extends StatelessWidget {
                 height: c.maxHeight,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: Xm.surface,
+                    gradient: Xm.cardGradient,
                     borderRadius: BorderRadius.circular(Xm.rSegItem),
                     boxShadow: Xm.cardShadow,
+                    border: Border.all(color: Xm.cardBorder, width: 0.7),
                   ),
                 ),
               ),
@@ -1241,8 +1287,26 @@ class XmColorBlock extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: color,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[
+            Color.lerp(color, Colors.white, 0.18)!,
+            color,
+            Color.lerp(color, Colors.black, 0.16)!,
+          ],
+          stops: const <double>[0, 0.55, 1],
+        ),
         borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: color.withValues(alpha: 0.32),
+            blurRadius: 8,
+            spreadRadius: -2,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
@@ -1537,4 +1601,3 @@ class _XmSwipeDeleteState extends State<XmSwipeDelete>
     );
   }
 }
-

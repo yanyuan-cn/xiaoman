@@ -540,6 +540,7 @@ class _AssetsPageState extends State<AssetsPage> {
         color: Colors.transparent,
         child: InkWell(
           onTap: () => _openWish(w),
+          onLongPress: () => _openWishSortSheet(),
           child: Column(
             children: <Widget>[
               if (!first) const XmDivider(indent: 16),
@@ -816,6 +817,93 @@ class _AssetsPageState extends State<AssetsPage> {
                               Text('¥${formatCents(_balance(a))}',
                                   style: Xm.text(13.5, FontWeight.w600,
                                       tabular: true, color: Xm.ink2)),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+    await _load();
+  }
+
+  Future<void> _openWishSortSheet() async {
+    final List<Wish> list = List<Wish>.of(_wishes);
+    if (list.length < 2) {
+      _toast('计划至少两个才能排序');
+      return;
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Xm.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (BuildContext ctx) {
+        return StatefulBuilder(
+          builder: (BuildContext ctx2, StateSetter setSheet) {
+            return SizedBox(
+              height: MediaQuery.sizeOf(ctx2).height * 0.72,
+              child: Column(
+                children: <Widget>[
+                  XmSheetHeader(
+                    title: '计划排序',
+                    subtitle: '拖动排序',
+                    onClose: () => Navigator.of(ctx2).pop(),
+                  ),
+                  const SizedBox(height: 6),
+                  Expanded(
+                    child: ReorderableListView.builder(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
+                      itemCount: list.length,
+                      onReorder: (int oldIndex, int newIndex) async {
+                        setSheet(() {
+                          if (newIndex > oldIndex) newIndex -= 1;
+                          list.insert(newIndex, list.removeAt(oldIndex));
+                        });
+                        await widget.repo.reorderWishes(<int>[
+                          for (final Wish w in list) w.id,
+                        ]);
+                        await _load();
+                      },
+                      itemBuilder: (BuildContext c, int i) {
+                        final Wish w = list[i];
+                        return Container(
+                          key: ValueKey<int>(w.id),
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                          decoration: BoxDecoration(
+                            color: Xm.isDark ? Xm.surface2 : Xm.bg,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            children: <Widget>[
+                              Icon(Icons.drag_indicator_rounded,
+                                  size: 20, color: Xm.ink3),
+                              const SizedBox(width: 10),
+                              _wishThumb(w),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(w.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Xm.text(14.5, FontWeight.w500)),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                w.price > 0 ? '¥${formatCents(w.price)}' : '未定价',
+                                style: Xm.text(13.5, FontWeight.w600,
+                                    tabular: true, color: Xm.ink2),
+                              ),
                             ],
                           ),
                         );

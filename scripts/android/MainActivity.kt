@@ -3,6 +3,7 @@ package com.xiaoman.xiaoman
 import android.Manifest
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
@@ -13,11 +14,13 @@ import io.flutter.plugin.common.MethodChannel
  * Two native bridges:
  *  - "xiaoman/icon"      launcher icon switch (two activity-alias entries)
  *  - "xiaoman/reminder"  daily reminder (AlarmManager + NotificationManager)
+ *  - "xiaoman/media"     delete a gallery image picked through SAF
  */
 class MainActivity : FlutterActivity() {
 
     private val iconChannel = "xiaoman/icon"
     private val reminderChannel = "xiaoman/reminder"
+    private val mediaChannel = "xiaoman/media"
     private val reqNotifications = 4201
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -75,6 +78,26 @@ class MainActivity : FlutterActivity() {
 
         // 开机/更新后把闹钟补上（应用被打开时也补一次，双保险）
         Reminder.scheduleNext(this)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, mediaChannel)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "deleteImage" -> {
+                        val uri = call.argument<String>("uri")
+                        if (uri.isNullOrEmpty()) {
+                            result.success(false)
+                        } else {
+                            Gallery.delete(this, uri) { ok -> result.success(ok) }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        Gallery.onActivityResult(requestCode, resultCode)
     }
 
     // ---------------- launcher icon ----------------
