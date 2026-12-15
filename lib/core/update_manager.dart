@@ -23,6 +23,7 @@ class UpdateManager extends ChangeNotifier {
   bool _downloadError = false;
   int _received = 0;
   int? _total;
+  String? _source;
   String? _apkPath;
   Future<bool>? _downloadFuture;
   DateTime _lastProgressNotify = DateTime.fromMillisecondsSinceEpoch(0);
@@ -37,6 +38,8 @@ class UpdateManager extends ChangeNotifier {
   bool get downloadError => _downloadError;
   int get received => _received;
   int? get total => _total;
+  /// 当前下载走的是哪条线路（用于进度弹窗显示）。
+  String? get source => _source;
   String? get apkPath => _apkPath;
 
   /// 安装包已下载完成，等待用户确认安装。
@@ -160,6 +163,7 @@ class UpdateManager extends ChangeNotifier {
     _downloadError = false;
     _received = 0;
     _total = null;
+    _source = null;
     notifyListeners();
     final Future<bool> task = _runDownload(info);
     _downloadFuture = task;
@@ -171,7 +175,14 @@ class UpdateManager extends ChangeNotifier {
 
   Future<bool> _runDownload(UpdateInfo info) async {
     try {
-      final String path = await ApkUpdater.download(info, onProgress: _onProgress);
+      final String? preferred = await ApkUpdater.preferredMirror();
+      final ApkDownloadResult result = await ApkUpdater.download(
+        info,
+        preferredMirror: preferred,
+        onProgress: _onProgress,
+      );
+      final String path = result.path;
+      await ApkUpdater.savePreferredMirror(result.mirrorId);
       if (info.sha256.isNotEmpty) {
         final String actual = await ApkUpdater.sha256Of(path);
         if (actual.toLowerCase() != info.sha256.toLowerCase()) {
@@ -196,9 +207,10 @@ class UpdateManager extends ChangeNotifier {
     }
   }
 
-  void _onProgress(int received, int? total) {
+  void _onProgress(int received, int? total, String source) {
     _received = received;
     _total = total;
+    _source = source;
     final DateTime now = DateTime.now();
     final bool finish = total != null && received >= total;
     if (finish ||

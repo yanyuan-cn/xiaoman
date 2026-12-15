@@ -1,7 +1,7 @@
 /// 版本信息。改了 pubspec 里的 version，这里也要同步改。
 const String kAppName = '小满';
-const String kAppVersion = '2.10.0';
-const int kAppBuild = 40;
+const String kAppVersion = '2.11.0';
+const int kAppBuild = 41;
 
 /// 更新清单地址。只认这一个地址，不再做多线路切换。
 const String kUpdateManifestUrl =
@@ -14,6 +14,10 @@ const String kReleasePageUrl =
 const String kRepoUrl = 'https://github.com/yanyuan-cn/xiaoman';
 
 const String kChangelog = '''
+2.11.0
+· 更新下载重做：APK 按「加速镜像 → GitHub 直连」的顺序依次尝试，连不上/HTTP 错误/校验失败自动换下一条，记住上次成功的线路
+· 下载断线后自动用 Range 续传，同一线路最多续传 2 次；下载进度里显示当前线路
+· 安装包下载完成后按清单 SHA-256 校验，校验不通过会删掉并换线路重下
 2.10.0
 · 材质升级：卡片加了柔和渐变与细亮边、多层阴影，图标块和色块有了立体渐变，首页主卡更有层次
 · 计划上传图片时可以勾选「上传后删除相册中的原图」，裁切完成后会尝试删除相册原图（系统可能弹一次确认）

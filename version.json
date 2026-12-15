@@ -1,8 +1,8 @@
 {
-  "versionCode": 40,
-  "versionName": "2.10.0",
-  "apkUrl": "https://github.com/yanyuan-cn/xiaoman/releases/download/v2.10.0/app-release.apk",
-  "sha256": "3A1DF43F906770427DC0860D47BD6791C18D17BFF87E69CA6FDD1F4940A3BA65",
+  "versionCode": 41,
+  "versionName": "2.11.0",
+  "apkUrl": "https://github.com/yanyuan-cn/xiaoman/releases/download/v2.11.0/app-release.apk",
+  "sha256": "3F9F8DFD9C32DFFAE03A4A085DFEA15680C5946DF8F34329C625D1AFA8159F66",
   "url": "https://github.com/yanyuan-cn/xiaoman/releases",
-  "notes": "2.10.0：材质升级（卡片渐变/细边/多层阴影，图标块与主卡更立体）；计划上传图片可勾选「上传后删除相册中的原图」；计划列表支持长按拖动排序并保存；修复资产/负债账户长按拖动排序不生效的问题。"
+  "notes": "2.11.0：更新包下载重做——按「加速镜像 → GitHub 直连」顺序尝试，连不上/HTTP 错误/校验失败自动换下一条，记住上次成功线路；断线后 Range 续传，同一线路最多续传 2 次；下载进度显示当前线路；下载完成按 SHA-256 校验。"
 }

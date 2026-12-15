@@ -180,6 +180,13 @@ class _DownloadingDialogState extends State<_DownloadingDialog> {
             status,
             style: TextStyle(fontSize: 12, color: Xm.ink3),
           ),
+          if (!failed && m.source != null) ...<Widget>[
+            const SizedBox(height: 4),
+            Text(
+              '线路：${m.source}',
+              style: TextStyle(fontSize: 11, color: Xm.ink3),
+            ),
+          ],
         ],
       ),
       actions: <Widget>[
