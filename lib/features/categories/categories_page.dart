@@ -252,9 +252,6 @@ class _CategoriesPageState extends State<CategoriesPage> {
   List<Widget> _catList() {
     return <Widget>[
       for (final TxnCategory top in _tops) _section(top),
-      const SizedBox(height: 8),
-      Text('隐藏的分类不会出现，但历史流水仍保留原分类。',
-          style: Xm.text(11, FontWeight.w400, color: Xm.ink3)),
     ];
   }
 
@@ -281,8 +278,6 @@ class _CategoriesPageState extends State<CategoriesPage> {
           ],
         ),
       ),
-      Text('点一行改名，右边可以隐藏。改名字会连带把所有用到它的账户一起改。',
-          style: Xm.text(11, FontWeight.w400, color: Xm.ink3)),
     ];
   }
 

@@ -1,8 +1,8 @@
 {
-  "versionCode": 38,
-  "versionName": "2.8.0",
-  "apkUrl": "https://github.com/yanyuan-cn/xiaoman/releases/download/v2.8.0/app-release.apk",
-  "sha256": "02A4C1CADA2E8F4A49D0D53FB69C986815D0BAE1E2E2179E9F25DF753B4ACFCD",
+  "versionCode": 39,
+  "versionName": "2.9.0",
+  "apkUrl": "https://github.com/yanyuan-cn/xiaoman/releases/download/v2.9.0/app-release.apk",
+  "sha256": "63E0E97142E07E6178A8BCBC9AB3D23EF21D42589D8CFB7C62CC0D472A325744",
   "url": "https://github.com/yanyuan-cn/xiaoman/releases",
-  "notes": "2.8.0：首页分类展开可点「查看全部」看本月/本预算全部流水；付款账户预选改为最近使用，设置里可设默认付款账户与按分类指定；转账新增对外转账；修复计划进度条顺序；新增开屏动画。"
+  "notes": "2.9.0：更新机制重做，启动自动检查新版本并弹窗；可立即更新或后台下载，下载支持断点续传与 SHA-256 校验，只保留单一更新地址；精简界面中的多余说明文案。"
 }

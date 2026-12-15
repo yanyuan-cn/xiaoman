@@ -839,7 +839,7 @@ class _RecordPageState extends State<RecordPage> {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
-          child: Text('当时在干嘛', style: _labelStyle),
+          child: Text('场景', style: _labelStyle),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -853,7 +853,7 @@ class _RecordPageState extends State<RecordPage> {
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: XmField(
             controller: _note,
-            hint: '备注（可选，写商家名能自动归类）',
+            hint: '备注',
             maxLength: 40,
             onChanged: _onNoteChanged,
             textInputAction: TextInputAction.done,
@@ -961,15 +961,10 @@ class _RecordPageState extends State<RecordPage> {
           const SizedBox(height: 8),
           XmField(
             controller: _recipient,
-            hint: '对方名字 / 外部账户（必填）',
+            hint: '对方名字',
             maxLength: 20,
             onChanged: (String _) => setState(() {}),
             textInputAction: TextInputAction.done,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '对外转账只从转出账户扣钱，不增加别的账户余额，也不计入收支和预算。',
-            style: Xm.text(11.5, FontWeight.w400, color: Xm.ink3, height: 1.5),
           ),
         ] else ...<Widget>[
           Text('转到哪个账户', style: _labelStyle),
@@ -993,7 +988,7 @@ class _RecordPageState extends State<RecordPage> {
         const SizedBox(height: 16),
         XmField(
           controller: _note,
-          hint: '备注（可选）',
+          hint: '备注',
           maxLength: 40,
           textInputAction: TextInputAction.done,
         ),

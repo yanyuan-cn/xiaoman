@@ -141,19 +141,6 @@ class _XmSplashState extends State<XmSplash>
                           color: const Color(0xFFD9B87E)
                               .withValues(alpha: 0.7),
                         ),
-                        const SizedBox(height: 12),
-                        Opacity(
-                          opacity: t.clamp(0.0, 1.0),
-                          child: const Text(
-                            '把日子过得刚刚好',
-                            style: TextStyle(
-                              color: Color(0xB3FFFFFF),
-                              fontSize: 12,
-                              letterSpacing: 3.5,
-                              fontWeight: FontWeight.w300,
-                            ),
-                          ),
-                        ),
                       ],
                     );
                   },

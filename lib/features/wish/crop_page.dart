@@ -494,15 +494,8 @@ class _CropPageState extends State<_CropPage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
               child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
                 children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      '拖角或边调整范围 · 拖框内移动框 · 框外拖动/双指缩放图片',
-                      style: TextStyle(
-                          fontSize: 11.5,
-                          color: Colors.white.withValues(alpha: 0.55)),
-                    ),
-                  ),
                   if (img != null) ...<Widget>[
                     const SizedBox(width: 10),
                     Text(

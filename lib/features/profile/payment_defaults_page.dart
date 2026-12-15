@@ -168,12 +168,6 @@ class _PaymentDefaultsPageState extends State<PaymentDefaultsPage> {
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
               children: <Widget>[
-                Text(
-                  '新建账单时会先看分类指定，再看最近用过的账户。'
-                  '这里设的默认值主要给新分类或没历史记录的情况兜底。',
-                  style: Xm.text(12, FontWeight.w400, color: Xm.ink3, height: 1.6),
-                ),
-                const SizedBox(height: 14),
                 Material(
                   color: Xm.surface,
                   borderRadius: BorderRadius.circular(18),

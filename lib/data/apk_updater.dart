@@ -8,93 +8,99 @@ import 'package:path_provider/path_provider.dart';
 
 import 'update_service.dart';
 
-/// APK 下载器。
-///
-/// 三条策略，都是针对「国内直连 GitHub 只有几十 KB/s」这件事：
-///  1. **测速换源**：下载 3 秒后算平均速度，低于 [minSpeed] 就主动放弃、
-///     换下一个地址。以前只有报错才换，慢就一直磨到底。
-///  2. **空闲超时**：12 秒没有新数据就判失败换源，避免卡住不动。
-///  3. **流式校验**：SHA-256 边读边算，不再把 60MB 一次性读进内存
-///     （以前会在 100% 处卡一下）。
+/// APK 下载器：单一地址、断点续传、流式 SHA-256。
 class ApkUpdater {
-  /// 低于这个速度就换源（字节/秒）。
-  static const int minSpeed = 150 * 1024;
-
-  /// 下载多久之后开始判断速度。
-  static const Duration probeAfter = Duration(seconds: 3);
-
   /// 多久没收到数据算卡死。
-  static const Duration idleTimeout = Duration(seconds: 12);
+  static const Duration idleTimeout = Duration(seconds: 30);
 
   /// 建立连接的超时。
-  static const Duration connectTimeout = Duration(seconds: 10);
+  static const Duration connectTimeout = Duration(seconds: 15);
 
-  /// 依次尝试每个地址；太慢的会被主动放弃。
-  ///
-  /// [onSwitch] 会在每次换地址时回调，界面上可以显示「正在换线路」。
+  /// 下载目录：应用私有目录，卸载才会清空，系统清缓存不会动它。
+  static Future<Directory> updateDir() async {
+    final Directory base = await getApplicationSupportDirectory();
+    final Directory dir = Directory('${base.path}/updates');
+    if (!await dir.exists()) await dir.create(recursive: true);
+    return dir;
+  }
+
+  /// 某版本最终的安装包路径。
+  static Future<String> apkPathFor(int versionCode) async {
+    final Directory dir = await updateDir();
+    return '${dir.path}/xiaoman-$versionCode.apk';
+  }
+
+  /// 下载并返回 APK 路径。支持断开后从已下文件续传。
   static Future<String> download(
     UpdateInfo info, {
     void Function(int received, int? total)? onProgress,
-    void Function(String url, int index)? onSwitch,
   }) async {
-    if (info.apkUrls.isEmpty) {
-      throw UpdateException('没有下载地址');
+    final String url = info.apkUrl.trim();
+    if (url.isEmpty) throw UpdateException('没有下载地址');
+
+    final String finalPath = await apkPathFor(info.versionCode);
+    final File part = File('$finalPath.part');
+
+    try {
+      await _downloadTo(url, part, onProgress);
+      final File done = File(finalPath);
+      if (await done.exists()) await done.delete();
+      await part.rename(finalPath);
+      return finalPath;
+    } on UpdateException {
+      rethrow;
+    } catch (_) {
+      throw UpdateException('下载失败，请稍后重试');
+    } finally {
+      // 下载成功时 part 已被改名；失败时保留，方便下次续传。
     }
-    Object? lastError;
-    for (int i = 0; i < info.apkUrls.length; i++) {
-      final String url = info.apkUrls[i];
-      try {
-        onSwitch?.call(url, i);
-        return await _downloadOne(url, info.versionName, onProgress);
-      } catch (e) {
-        lastError = e;
-      }
-    }
-    throw UpdateException('下载失败：$lastError');
   }
 
-  static Future<String> _downloadOne(
+  static Future<void> _downloadTo(
     String url,
-    String version,
+    File part,
     void Function(int received, int? total)? onProgress,
   ) async {
+    int have = 0;
+    if (await part.exists()) {
+      have = await part.length();
+    }
+
     final http.Client client = http.Client();
     IOSink? sink;
-    File? file;
     try {
-      final http.Request req = http.Request('GET', Uri.parse(url));
-      final http.StreamedResponse res =
-          await client.send(req).timeout(connectTimeout);
+      Future<http.StreamedResponse> send(int start) {
+        final http.Request req = http.Request('GET', Uri.parse(url));
+        req.headers['Accept-Encoding'] = 'identity';
+        req.headers['User-Agent'] = 'xiaoman-updater';
+        if (start > 0) req.headers['Range'] = 'bytes=$start-';
+        return client.send(req).timeout(connectTimeout);
+      }
+
+      http.StreamedResponse res = await send(have);
+      // 续传请求被拒绝（文件已变/服务器不支持），从头来过
+      if (res.statusCode == 416 && have > 0) {
+        have = 0;
+        res = await send(0);
+      }
       if (res.statusCode != 200 && res.statusCode != 206) {
-        throw UpdateException('HTTP ${res.statusCode}');
+        throw UpdateException('下载失败（HTTP ${res.statusCode}）');
       }
 
-      final Directory dir = await getTemporaryDirectory();
-      file = File('${dir.path}/xiaoman-$version.apk');
-      if (await file.exists()) {
-        await file.delete();
-      }
-      sink = file.openWrite();
+      final bool append = res.statusCode == 206 && have > 0;
+      final int receivedBefore = append ? have : 0;
+      final int? bodyLength = res.contentLength;
+      final int? total =
+          bodyLength == null ? null : receivedBefore + bodyLength;
 
-      final int? total = res.contentLength;
-      final Stopwatch sw = Stopwatch()..start();
-      int received = 0;
+      sink = part.openWrite(mode: append ? FileMode.append : FileMode.write);
+      int received = receivedBefore;
 
       try {
-        // timeout() 作用在"两个事件之间"：超过 idleTimeout 没数据就抛
         await for (final List<int> chunk in res.stream.timeout(idleTimeout)) {
           sink.add(chunk);
           received += chunk.length;
           onProgress?.call(received, total);
-
-          if (sw.elapsed >= probeAfter && received > 0) {
-            final double speed = received / (sw.elapsedMilliseconds / 1000);
-            final bool incomplete = total != null && received < total;
-            if (incomplete && speed < minSpeed) {
-              throw UpdateException(
-                  '这条线路只有 ${(speed / 1024).round()} KB/s，换下一个');
-            }
-          }
         }
       } finally {
         await sink.flush();
@@ -102,27 +108,16 @@ class ApkUpdater {
         sink = null;
       }
 
-      if (total != null && received != total) {
-        throw UpdateException('只下到 $received / $total 字节');
+      final int size = await part.length();
+      if (total != null && size != total) {
+        throw UpdateException('下载不完整，请重试');
       }
-      return file.path;
-    } catch (e) {
-      // 半截文件留着没用，也别让它占空间
-      try {
-        await sink?.close();
-      } catch (_) {}
-      if (file != null && await file.exists()) {
-        try {
-          await file.delete();
-        } catch (_) {}
-      }
-      rethrow;
     } finally {
       client.close();
     }
   }
 
-  /// 流式计算 SHA-256：60MB 也只占一个缓冲区，不会卡在 100%。
+  /// 流式计算 SHA-256：60MB 也只占一个缓冲区。
   static Future<String> sha256Of(String path) async {
     final _DigestSink sink = _DigestSink();
     final ByteConversionSink input = sha256.startChunkedConversion(sink);

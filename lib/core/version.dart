@@ -1,27 +1,11 @@
 /// 版本信息。改了 pubspec 里的 version，这里也要同步改。
 const String kAppName = '小满';
-const String kAppVersion = '2.8.0';
-const int kAppBuild = 38;
+const String kAppVersion = '2.9.0';
+const int kAppBuild = 39;
 
-/// 更新清单地址，按顺序尝试，第一个成功的就用。
-/// 国内 raw.githubusercontent.com 基本连不上，所以前面放镜像。
-const List<String> kUpdateManifestUrls = <String>[
-  'https://yanyuan-cn.github.io/xiaoman/version.json',
-  'https://ghproxy.net/https://raw.githubusercontent.com/yanyuan-cn/xiaoman/main/version.json',
-  'https://cdn.jsdelivr.net/gh/yanyuan-cn/xiaoman@main/version.json',
-  'https://raw.githubusercontent.com/yanyuan-cn/xiaoman/main/version.json',
-];
-
-/// APK 下载地址的镜像前缀，配置里的地址会依次套用
-///
-/// 顺序有讲究：两个实测能通、速度也够的公共代理放最前面，GitHub 直连放后面，
-/// 最后是经常挂掉的 ghproxy.net。下载器会在 3 秒后按速度自动淘汰慢的。
-const List<String> kApkMirrorPrefixes = <String>[
-  'https://gh-proxy.com/',
-  'https://ghfast.top/',
-  '',
-  'https://ghproxy.net/',
-];
+/// 更新清单地址。只认这一个地址，不再做多线路切换。
+const String kUpdateManifestUrl =
+    'https://yanyuan-cn.github.io/xiaoman/version.json';
 
 /// 发布页地址（检查更新里「去下载」的落点）
 const String kReleasePageUrl =
@@ -30,6 +14,13 @@ const String kReleasePageUrl =
 const String kRepoUrl = 'https://github.com/yanyuan-cn/xiaoman';
 
 const String kChangelog = '''
+2.9.0
+· 更新机制重做：启动自动检查新版本，弹窗里可选「立即更新」或「后台下载」
+· 关闭弹窗后更新会在后台下载，下好后再提示安装
+· 更新只走单一地址，取消多线路切换和测速
+· 安装包下载支持断点续传，下载完成后校验 SHA-256
+· 精简界面里多余的说明与提示文案
+
 2.8.0
 · 首页「花得最多」的每个分类展开后多了「查看全部」，点进去能看这个分类本月或本预算周期的全部流水
 · 付款账户预选改用「最近用过的」：之前按次数排，很久以前用过的反而被选上

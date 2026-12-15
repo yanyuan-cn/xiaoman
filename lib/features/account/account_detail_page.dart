@@ -190,7 +190,6 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
       dirty: _dirty,
       child: XmPageScaffold(
       title: _isEditing ? '编辑账户' : '新增账户',
-      subtitle: _isEditing ? '改动会立即影响净资产' : '填现在实际有多少钱',
       actions: <Widget>[
         Padding(
           padding: const EdgeInsets.only(right: 4),
@@ -216,14 +215,12 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                 XmField(
                   controller: _name,
                   label: '名称',
-                  hint: '例如：招商银行工资卡',
                   maxLength: 16,
                 ),
                 const SizedBox(height: 14),
                 XmField(
                   controller: _note,
                   label: '备注',
-                  hint: '例如：每月 15 号发薪（可选）',
                   maxLength: 24,
                 ),
                 const SizedBox(height: 14),
@@ -246,8 +243,6 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                 XmField(
                   controller: _balance,
                   label: '当前余额',
-                  hint: '填这个账户现在实际有多少钱',
-                  helper: '负债请填负数，例如 -45000',
                   keyboardType:
                       const TextInputType.numberWithOptions(signed: true),
                 ),
@@ -263,14 +258,14 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                     children: <Widget>[
                       _switchRow(
                         '这是负债账户',
-                        '比如房贷、车贷、信用卡欠款',
+                        '余额按负数计算',
                         _isLiability,
                         (bool v) => setState(() => _isLiability = v),
                       ),
                       const XmDivider(indent: 0, endIndent: 0),
                       _switchRow(
                         '计入总资产',
-                        '关掉后这个账户不参与净资产计算',
+                        '参与净资产计算',
                         _includeInTotal,
                         (bool v) => setState(() => _includeInTotal = v),
                       ),

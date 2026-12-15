@@ -19,7 +19,7 @@ Future<int> _dirSize(Directory dir) async {
   return total;
 }
 
-/// 缓存目录大小（更新下载的 APK 也在这里）
+/// 临时缓存目录大小
 Future<int> cacheBytes() async {
   try {
     return await _dirSize(await getTemporaryDirectory());
@@ -57,21 +57,6 @@ Future<int> clearCache() async {
     }
   } catch (_) {}
   return freed;
-}
-
-/// 启动时清掉更新下载残留的安装包
-Future<void> cleanUpdateCache() async {
-  try {
-    final Directory dir = await getTemporaryDirectory();
-    if (!await dir.exists()) return;
-    await for (final FileSystemEntity e in dir.list()) {
-      if (e is File && e.path.toLowerCase().endsWith('.apk')) {
-        try {
-          await e.delete();
-        } catch (_) {}
-      }
-    }
-  } catch (_) {}
 }
 
 String formatBytes(int bytes) {

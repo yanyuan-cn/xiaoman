@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-import 'core/background_update.dart';
 import 'core/display.dart';
-import 'core/storage.dart';
 import 'core/theme.dart';
 import 'core/theme_mode.dart';
 import 'data/db.dart';
@@ -11,13 +9,13 @@ import 'data/repo.dart';
 import 'features/home/root_page.dart';
 import 'state/data_bus.dart';
 import 'ui/splash.dart';
+import 'ui/update_prompt.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final Repo repo = Repo(await openLedgerDb());
   ThemeController.instance
       .setMode(ThemeController.parse(await repo.getSetting('theme_mode')));
-  await cleanUpdateCache();
   try {
     await repo.runDueRecurringRules();
   } catch (_) {
@@ -25,8 +23,6 @@ Future<void> main() async {
   }
   await applyHighRefreshRate();
   runApp(XiaomanApp(repo: repo));
-  // 后台静默检查更新：不阻塞启动，失败也无感
-  BackgroundUpdate.check(repo);
 }
 
 class XiaomanApp extends StatefulWidget {
@@ -91,7 +87,7 @@ class _XiaomanAppState extends State<XiaomanApp> with WidgetsBindingObserver {
         GlobalCupertinoLocalizations.delegate,
       ],
       theme: Xm.theme(),
-      home: _SplashGate(repo: widget.repo),
+      home: UpdatePromptHost(child: _SplashGate(repo: widget.repo)),
     );
   }
 }

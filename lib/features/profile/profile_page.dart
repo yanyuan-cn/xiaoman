@@ -3,22 +3,21 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:open_filex/open_filex.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_icon.dart';
-import '../../core/background_update.dart';
 import '../../core/reminder.dart';
 import '../../core/storage.dart';
 import '../../core/theme.dart';
 import '../../core/theme_mode.dart';
+import '../../core/update_manager.dart';
 import '../../core/version.dart';
 import '../../data/models.dart';
-import '../../data/apk_updater.dart';
 import '../../data/repo.dart';
 import '../../data/update_service.dart';
 import '../../state/data_bus.dart';
 import '../../ui/components.dart';
+import '../../ui/update_prompt.dart';
 import '../budget/budget_page.dart';
 import '../categories/categories_page.dart';
 import '../import/import_page.dart';
@@ -39,8 +38,6 @@ class _ProfilePageState extends State<ProfilePage> {
   int _cacheBytes = 0;
   int _dbBytes = 0;
   Map<String, int> _stats = const <String, int>{};
-  String? _updateUrl;
-  String? _apkUrl;
   String? _defaultPaymentName;
   int _categoryDefaultCount = 0;
 
@@ -175,20 +172,13 @@ class _ProfilePageState extends State<ProfilePage> {
                           if (ctx2.mounted) {
                             ScaffoldMessenger.of(ctx2)
                                 .showSnackBar(const SnackBar(
-                              content: Text('已发一条测试通知，看看通知栏'),
+                              content: Text('已发送测试通知'),
                               duration: Duration(seconds: 2),
                             ));
                           }
                         },
-                        child: const Text('马上发一条试试'),
+                        child: const Text('发送测试通知'),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '提醒是普通通知。小米的「灵动岛 / 焦点通知」要厂商接口，'
-                      '第三方应用拿不到，所以这里做不到常驻显示。',
-                      style: Xm.text(11, FontWeight.w400,
-                          height: 1.5, color: Xm.ink3),
                     ),
                   ],
                 ),
@@ -231,45 +221,20 @@ class _ProfilePageState extends State<ProfilePage> {
     _loadStorage();
     _loadSettings();
     _loadIcon();
-    _loadBackgroundUpdate();
     _loadReminder();
+    UpdateManager.instance.addListener(_onUpdateChanged);
   }
 
   String _iconId = AppIcon.d1;
 
-  PendingApk? _pendingApk;
-  bool _autoDownload = true;
-
-  Future<void> _loadBackgroundUpdate() async {
-    final PendingApk? p = await BackgroundUpdate.pending(widget.repo);
-    final bool auto = await BackgroundUpdate.autoDownloadEnabled(widget.repo);
-    if (!mounted) return;
-    setState(() {
-      _pendingApk = p;
-      _autoDownload = auto;
-    });
+  @override
+  void dispose() {
+    UpdateManager.instance.removeListener(_onUpdateChanged);
+    super.dispose();
   }
 
-  /// 后台更新的入口：已下载就装，没下载就先下。
-  Future<void> _installBackgroundUpdate() async {
-    final PendingApk? p = _pendingApk;
-    if (p == null) return;
-    if (p.downloaded) {
-      final String? err = await BackgroundUpdate.install(p);
-      if (!mounted) return;
-      _toast(err ?? '正在打开安装程序…');
-      return;
-    }
-    _toast('正在后台下载…');
-    await BackgroundUpdate.check(widget.repo);
-    await _loadBackgroundUpdate();
-    if (!mounted) return;
-    final PendingApk? now = _pendingApk;
-    if (now != null && now.downloaded) {
-      _toast('已下载，再点一次安装');
-    } else {
-      _toast('下载失败，请稍后重试');
-    }
+  void _onUpdateChanged() {
+    if (mounted) setState(() {});
   }
 
   /// 外观模式：跟随系统 / 浅色 / 深色
@@ -346,7 +311,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 id: AppIcon.d1,
                 selected: selected,
                 title: '墨绿满未满',
-                subtitle: '深色底、哑光金环，识别度更高（默认）',
+                subtitle: '深色（默认）',
                 onPick: () => selected = AppIcon.d1,
               ),
               const SizedBox(height: 6),
@@ -356,15 +321,8 @@ class _ProfilePageState extends State<ProfilePage> {
                 id: AppIcon.d3,
                 selected: selected,
                 title: '米白方孔钱',
-                subtitle: '米白底、深墨棕外圆内方，更文雅',
+                subtitle: '浅色',
                 onPick: () => selected = AppIcon.d3,
-              ),
-              Padding(
-                padding: EdgeInsets.only(top: 12),
-                child: Text(
-                  '切换后桌面图标会重新加载，可能需要几秒；部分启动器要回到桌面才刷新。',
-                  style: TextStyle(fontSize: 11.5, height: 1.5, color: Xm.ink3),
-                ),
               ),
             ],
           ),
@@ -439,8 +397,6 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _loadSettings() async {
-    final String? url = await widget.repo.getSetting('update_url');
-    final String? apk = await widget.repo.getSetting(kApkUrlOverride);
     final int? defId = await widget.repo.defaultPaymentAccount();
     final List<Account> accounts = await widget.repo.accounts();
     final Map<int, int> byCat = await widget.repo.categoryDefaultAccounts();
@@ -450,8 +406,6 @@ class _ProfilePageState extends State<ProfilePage> {
     }
     if (!mounted) return;
     setState(() {
-      _updateUrl = url;
-      _apkUrl = apk;
       _defaultPaymentName = defName;
       _categoryDefaultCount = byCat.length;
     });
@@ -464,81 +418,6 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
     );
     await _loadSettings();
-  }
-
-  /// 更新源 + 下载地址：两个都留空就用内置的多地址自动尝试。
-  Future<void> _editUpdateUrl() async {
-    final TextEditingController src =
-        TextEditingController(text: _updateUrl ?? '');
-    final TextEditingController apk = TextEditingController(text: _apkUrl ?? '');
-    final bool? result = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext ctx) => AlertDialog(
-        title: const Text('更新源与下载地址'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                '更新源：version.json 的地址。留空则自动尝试内置的多个地址。',
-                style: TextStyle(fontSize: 12, color: Xm.ink3, height: 1.5),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: src,
-                maxLines: 2,
-                minLines: 1,
-                decoration: const InputDecoration(
-                  hintText: 'https://example.com/version.json',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                '下载地址：只想换下载线路时填这里。填了会排在所有地址前面，'
-                '慢了也会自动换回内置线路。',
-                style: TextStyle(fontSize: 12, color: Xm.ink3, height: 1.5),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: apk,
-                maxLines: 2,
-                minLines: 1,
-                decoration: const InputDecoration(
-                  hintText: 'https://gh-proxy.com/https://github.com/…/app-release.apk',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('保存'),
-          ),
-        ],
-      ),
-    );
-    final String srcText = src.text.trim();
-    final String apkText = apk.text.trim();
-    src.dispose();
-    apk.dispose();
-    if (result != true) return;
-    await widget.repo.setSetting('update_url', srcText);
-    await widget.repo.setSetting(kApkUrlOverride, apkText);
-    await _loadSettings();
-    if (!mounted) return;
-    _toast(apkText.isNotEmpty
-        ? '已保存自定义下载地址'
-        : (srcText.isEmpty ? '已恢复默认更新源' : '已保存自定义更新源'));
   }
 
   Future<void> _loadStorage() async {
@@ -570,11 +449,6 @@ class _ProfilePageState extends State<ProfilePage> {
             Text(
               '${_stats['txns'] ?? 0} 条流水 · ${_stats['categories'] ?? 0} 个分类 · ${_stats['accounts'] ?? 0} 个账户',
               style: TextStyle(fontSize: 12, color: Xm.ink3),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              '缓存里主要是更新时下载的安装包，清理不会影响账目。',
-              style: TextStyle(fontSize: 11, color: Xm.ink3),
             ),
           ],
         ),
@@ -867,137 +741,24 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> _checkUpdate() async {
     setState(() => _checking = true);
+    final UpdateManager m = UpdateManager.instance;
     try {
-      UpdateInfo info =
-          await UpdateService.fetchLatest(overrideUrl: _updateUrl);
-      // 手动指定的下载地址排最前面
-      final String manual = (_apkUrl ?? '').trim();
-      if (manual.isNotEmpty) {
-        info = info.withApkUrls(<String>[
-          manual,
-          for (final String u in info.apkUrls)
-            if (u != manual) u,
-        ]);
-      }
+      final UpdateInfo? info = await m.check();
       if (!mounted) return;
       setState(() => _checking = false);
-      if (info.versionCode > kAppBuild) {
-        await showDialog<void>(
-          context: context,
-          builder: (BuildContext ctx) => AlertDialog(
-            title: Text('发现新版本 ${info.versionName}'),
-            content: SingleChildScrollView(
-              child: Text(
-                info.notes.isEmpty ? '有新版本可用。' : info.notes,
-                style: const TextStyle(fontSize: 13, height: 1.6),
-              ),
-            ),
-            actions: <Widget>[
-              TextButton(
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  _openUrl(info.pageUrl);
-                },
-                child: const Text('去网页下载'),
-              ),
-              FilledButton(
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  _startUpdate(info);
-                },
-                child: const Text('立即更新'),
-              ),
-            ],
-          ),
-        );
+      if (info == null) {
+        _toast(m.error ?? '已是最新版本 $kAppVersion');
+        return;
+      }
+      if (m.ready) {
+        await showInstallUpdateDialog(context);
       } else {
-        _toast('已是最新版本 $kAppVersion');
+        await showAvailableUpdateDialog(context);
       }
-    } on UpdateException catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() => _checking = false);
-      _toast('检查失败：${e.message}');
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _checking = false);
-      _toast('检查失败：$e');
-    }
-  }
-
-
-  Future<void> _startUpdate(UpdateInfo info) async {
-    if (info.apkUrls.isEmpty) {
-      await _openUrl(info.pageUrl);
-      return;
-    }
-
-    final ValueNotifier<double> progress = ValueNotifier<double>(0);
-    final ValueNotifier<String> status = ValueNotifier<String>('正在连接…');
-
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (BuildContext ctx) => AlertDialog(
-        title: Text('更新到 ${info.versionName}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            ValueListenableBuilder<double>(
-              valueListenable: progress,
-              builder: (BuildContext _, double v, Widget? __) =>
-                  LinearProgressIndicator(value: v <= 0 ? null : v),
-            ),
-            const SizedBox(height: 12),
-            ValueListenableBuilder<String>(
-              valueListenable: status,
-              builder: (BuildContext _, String s, Widget? __) => Text(
-                s,
-                style: TextStyle(fontSize: 12, color: Xm.ink3),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    try {
-      final String path = await ApkUpdater.download(
-        info,
-        onSwitch: (String url, int index) {
-          if (index > 0) {
-            status.value = '线路 ${index + 1} 太慢，正在换下一个…';
-            progress.value = 0;
-          }
-        },
-        onProgress: (int received, int? total) {
-          if (total != null && total > 0) {
-            progress.value = received / total;
-            status.value =
-                '${(received / 1048576).toStringAsFixed(1)} / ${(total / 1048576).toStringAsFixed(1)} MB';
-          } else {
-            status.value = '${(received / 1048576).toStringAsFixed(1)} MB';
-          }
-        },
-      );
-
-      if (info.sha256.isNotEmpty) {
-        status.value = '正在校验文件…';
-        final String actual = await ApkUpdater.sha256Of(path);
-        if (actual.toLowerCase() != info.sha256.toLowerCase()) {
-          throw UpdateException('文件校验失败，已停止安装');
-        }
-      }
-
-      if (!mounted) return;
-      Navigator.of(context, rootNavigator: true).pop();
-      final OpenResult res = await OpenFilex.open(path);
-      if (res.type != ResultType.done) {
-        _toast('打不开安装程序：${res.message}');
-      }
-    } catch (e) {
-      if (!mounted) return;
-      Navigator.of(context, rootNavigator: true).pop();
-      _toast('更新失败：$e');
+      _toast('检查更新失败，请稍后重试');
     }
   }
 
@@ -1089,7 +850,7 @@ class _ProfilePageState extends State<ProfilePage> {
             id: 'settings',
             icon: Icons.tune_rounded,
             title: '设置',
-            hint: '记账提醒 · 付款账户 · 自动更新 · 更新源',
+            hint: '记账提醒 · 付款账户',
             children: <Widget>[
               _tile(
                 Icons.notifications_active_outlined,
@@ -1109,26 +870,6 @@ class _ProfilePageState extends State<ProfilePage> {
                     : '${_defaultPaymentName ?? '默认按最近使用'}'
                         '${_categoryDefaultCount > 0 ? ' · $_categoryDefaultCount 个分类已指定' : ''}',
               ),
-              _switchTile(
-                icon: Icons.cloud_download_outlined,
-                title: '后台自动下载更新',
-                subtitle: _autoDownload ? '发现新版本后自动下好，点一下就能装' : '只提示有新版本，不自动下载',
-                value: _autoDownload,
-                onChanged: (bool v) async {
-                  await BackgroundUpdate.setAutoDownload(widget.repo, v);
-                  if (!mounted) return;
-                  setState(() => _autoDownload = v);
-                  if (v) BackgroundUpdate.check(widget.repo);
-                },
-              ),
-              _tile(
-                Icons.cloud_outlined,
-                '更新源',
-                _editUpdateUrl,
-                subtitle: (_updateUrl == null || _updateUrl!.isEmpty)
-                    ? '默认（自动尝试多个地址）'
-                    : _updateUrl!,
-              ),
             ],
           ),
           _section(
@@ -1137,21 +878,24 @@ class _ProfilePageState extends State<ProfilePage> {
             title: '关于',
             hint: '版本 ${kAppVersion} · 开源地址 · 更新日志',
             children: <Widget>[
-              if (_pendingApk != null)
+              if (UpdateManager.instance.ready)
                 _tile(
                   Icons.download_done_rounded,
-                  '新版本 ${_pendingApk!.versionName}',
-                  _installBackgroundUpdate,
+                  '新版本 ${UpdateManager.instance.available?.versionName ?? ''}',
+                  () => showInstallUpdateDialog(context),
                   first: true,
-                  subtitle: _pendingApk!.downloaded
-                      ? '已下载，点击安装'
-                      : '已发现新版本，点击下载',
+                  subtitle: '已下载',
                 ),
               _tile(
                 Icons.system_update_alt,
-                _checking ? '正在检查…' : '检查更新',
+                _checking
+                    ? '正在检查…'
+                    : (UpdateManager.instance.downloading
+                        ? '正在下载 ${((UpdateManager.instance.progress ?? 0) * 100).round()}%'
+                        : '检查更新'),
                 _checking ? null : _checkUpdate,
-                first: _pendingApk == null,
+                first: !UpdateManager.instance.ready,
+                subtitle: '当前版本 $kAppVersion',
               ),
               _tile(Icons.article_outlined, '更新日志', _showChangelog),
               _tile(Icons.code_rounded, '开源地址', () => _openUrl(kRepoUrl)),
@@ -1308,44 +1052,6 @@ class _ProfilePageState extends State<ProfilePage> {
                     color: Xm.onDarkLabel,
                   )),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _switchTile({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required bool value,
-    required ValueChanged<bool> onChanged,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
-      child: Row(
-        children: <Widget>[
-          Icon(icon, size: 24, color: Xm.brand),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(title,
-                    style: Xm.text(15, FontWeight.w500,
-                        spacing: -0.1, color: Xm.ink)),
-                const SizedBox(height: 2),
-                Text(subtitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11.5, color: Xm.ink3)),
-              ],
-            ),
-          ),
-          Switch(
-            value: value,
-            onChanged: onChanged,
-            activeTrackColor: Xm.brand,
           ),
         ],
       ),

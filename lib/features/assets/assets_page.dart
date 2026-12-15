@@ -153,13 +153,7 @@ class _AssetsPageState extends State<AssetsPage> {
                       assets: assets,
                       liabilities: liabilities,
                     ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(22, 4, 22, 96),
-                    child: Text(
-                      '长按板块标题可以调整三个板块的先后顺序',
-                      style: Xm.text(11, FontWeight.w400, color: Xm.ink3),
-                    ),
-                  ),
+                  const SizedBox(height: 96),
                 ],
               ),
             ),
@@ -277,7 +271,7 @@ class _AssetsPageState extends State<AssetsPage> {
                 children: <Widget>[
                   XmSheetHeader(
                     title: '板块顺序',
-                    subtitle: '按住一行上下拖动',
+                    subtitle: '拖动排序',
                     onClose: () => Navigator.of(ctx2).pop(),
                   ),
                   const SizedBox(height: 6),
@@ -673,11 +667,11 @@ class _AssetsPageState extends State<AssetsPage> {
       context: context,
       builder: (BuildContext ctx) => AlertDialog(
         title: Text('不打算买「${w.name}」了？'),
-        content: const Text('会从计划清单里删掉，不影响任何账目。'),
+        content: const Text('会从计划清单里删掉。'),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('再想想'),
+            child: const Text('取消'),
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(true),
@@ -778,7 +772,7 @@ class _AssetsPageState extends State<AssetsPage> {
                 children: <Widget>[
                   XmSheetHeader(
                     title: liability ? '负债账户排序' : '资产账户排序',
-                    subtitle: '按住一行上下拖动，松手就保存',
+                    subtitle: '拖动排序',
                     onClose: () => Navigator.of(ctx2).pop(),
                   ),
                   const SizedBox(height: 6),

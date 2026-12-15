@@ -129,20 +129,6 @@ class _RecurringPageState extends State<RecurringPage> {
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
               children: <Widget>[
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEAF2ED),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Text(
-                    '到设定的日子会自动生成一笔账单。还款按「转账」处理：'
-                    '钱从资产账户转到贷款账户，负债减少，不增加当月支出。',
-                    style: TextStyle(
-                        fontSize: 12, color: Color(0xFF2F5F44), height: 1.6),
-                  ),
-                ),
-                const SizedBox(height: 16),
                 if (_rules.isEmpty)
                   Padding(
                     padding: EdgeInsets.symmetric(vertical: 24),
@@ -434,7 +420,6 @@ class _RuleEditorPageState extends State<_RuleEditorPage> {
             controller: _name,
             maxLength: 20,
             decoration: const InputDecoration(
-              hintText: '例如：房贷、房租、会员费',
               counterText: '',
               border: OutlineInputBorder(),
               isDense: true,
@@ -473,7 +458,7 @@ class _RuleEditorPageState extends State<_RuleEditorPage> {
             onChanged: (int? v) => setState(() => _fromId = v),
           ),
           const SizedBox(height: 16),
-          _label('还款到哪个贷款账户（不选则记成一笔支出）'),
+          _label('还款到哪个贷款账户'),
           _dropdown<int?>(
             value: _toId,
             items: <DropdownMenuItem<int?>>[
@@ -502,7 +487,7 @@ class _RuleEditorPageState extends State<_RuleEditorPage> {
             ),
           ],
           const SizedBox(height: 16),
-          _label('备注（可选）'),
+          _label('备注'),
           TextField(
             controller: _note,
             maxLength: 30,

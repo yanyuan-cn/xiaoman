@@ -193,7 +193,6 @@ class _WishDetailPageState extends State<WishDetailPage> {
       context: context,
       builder: (BuildContext ctx) => AlertDialog(
         title: const Text('从计划里删掉'),
-        content: const Text('只是删掉这条记录，不影响任何账目。'),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -221,7 +220,6 @@ class _WishDetailPageState extends State<WishDetailPage> {
       dirty: _dirty,
       child: XmPageScaffold(
       title: _isEditing ? '编辑计划' : '添加计划',
-      subtitle: _isEditing ? '改了记得保存' : '先记下来，再慢慢决定',
       actions: <Widget>[
         Padding(
           padding: const EdgeInsets.only(right: 4),
@@ -247,14 +245,12 @@ class _WishDetailPageState extends State<WishDetailPage> {
           XmField(
             controller: _name,
             label: '名称',
-            hint: '例如：降噪耳机、露营帐篷',
             maxLength: 24,
           ),
           const SizedBox(height: 14),
           XmField(
             controller: _price,
             label: '价格',
-            hint: '大概多少（可以之后再改）',
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
           ),
           const SizedBox(height: 14),
@@ -263,7 +259,6 @@ class _WishDetailPageState extends State<WishDetailPage> {
           XmField(
             controller: _note,
             label: '备注',
-            hint: '为什么打算买 / 买了用在哪儿（可选）',
             maxLength: 60,
           ),
           if (_isEditing) ...<Widget>[
@@ -411,4 +406,3 @@ class _WishDetailPageState extends State<WishDetailPage> {
     );
   }
 }
-

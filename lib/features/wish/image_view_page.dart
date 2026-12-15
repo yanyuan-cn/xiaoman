@@ -81,19 +81,6 @@ class _WishImageViewState extends State<_WishImageView> {
               ),
             ),
             Positioned(
-              left: 16,
-              bottom: 24,
-              child: IgnorePointer(
-                child: Text(
-                  '原图已保留，可反复重裁',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.45),
-                    fontSize: 11.5,
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
               right: 16,
               bottom: 20,
               child: Material(
