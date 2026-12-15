@@ -42,6 +42,8 @@ class _RecordPageState extends State<RecordPage> {
   int? _childId;
   int? _accountId;
   int? _toAccountId;
+  bool _transferExternal = false;
+  final TextEditingController _recipient = TextEditingController();
   DateTime _date = DateTime.now();
   int _mood = 0;
   String? _scene;
@@ -61,6 +63,10 @@ class _RecordPageState extends State<RecordPage> {
   bool _catTouched = false;
   bool _accTouched = false;
 
+  /// 设置里的付款账户默认值（全局 + 按分类），预选账户时用。
+  int? _defaultAccount;
+  Map<int, int> _categoryAccounts = const <int, int>{};
+
   /// 打开面板那一刻的场景，用来判断这次到底改没改
   String? _initScene;
 
@@ -77,12 +83,17 @@ class _RecordPageState extends State<RecordPage> {
     if (e == null) {
       return _amount.isNotEmpty ||
           _note.text.trim().isNotEmpty ||
+          _recipient.text.trim().isNotEmpty ||
+          _transferExternal ||
           _mood != 0 ||
           _scene != _initScene ||
           _toAccountId != null;
     }
     return _amount != formatCentsPlain(e.amount) ||
         _note.text.trim() != (e.note ?? '') ||
+        _recipient.text.trim() !=
+            ((e.isTransfer && e.toAccountId == null) ? (e.merchant ?? '') : '') ||
+        _transferExternal != (e.isTransfer && e.toAccountId == null) ||
         _mood != e.mood ||
         _scene != e.workState ||
         _accountId != e.accountId ||
@@ -103,6 +114,10 @@ class _RecordPageState extends State<RecordPage> {
       _mood = e.mood;
       _scene = e.workState;
       _note.text = e.note ?? '';
+      if (e.isTransfer && e.toAccountId == null) {
+        _transferExternal = true;
+        _recipient.text = e.merchant ?? '';
+      }
     }
     _load();
   }
@@ -111,6 +126,7 @@ class _RecordPageState extends State<RecordPage> {
   void dispose() {
     _noteDebounce?.cancel();
     _note.dispose();
+    _recipient.dispose();
     super.dispose();
   }
 
@@ -124,11 +140,17 @@ class _RecordPageState extends State<RecordPage> {
     RecordMemory memory = const RecordMemory();
     List<int> byHour = const <int>[];
     String? sceneHint;
+    int? defaultAccount;
+    Map<int, int> categoryAccounts = const <int, int>{};
+    int? lastUsedAccount;
     if (isNew) {
       try {
         memory = await widget.repo.lastRecord();
         byHour = await widget.repo.rankedCategoriesAtHour(now);
         sceneHint = await widget.repo.topSceneAtHour(now);
+        defaultAccount = await widget.repo.defaultPaymentAccount();
+        categoryAccounts = await widget.repo.categoryDefaultAccounts();
+        lastUsedAccount = await widget.repo.lastUsedAccount();
       } catch (_) {}
     }
 
@@ -197,32 +219,69 @@ class _RecordPageState extends State<RecordPage> {
       }
     }
 
-    // 5) 账户：先看这个分类平时用哪个，再看这个点用哪个，最后才用上次的
+    // 5) 账户：分类默认 → 这个分类最近用的 → 全局默认 → 最近一次记账用的
+    //    → 这个点常用的 → 第一个。顺序按用户能预期的来，不让旧的「次数最多」压过最近用的。
     int? accountId = widget.editing?.accountId;
     if (isNew) {
-      List<int> accs = const <int>[];
-      try {
-        if (parent != null) {
-          accs = await widget.repo.rankedAccountsForCategories(<int>[
-            parent,
-            for (final TxnCategory c in _kidsOf(parent, categories)) c.id,
-          ]);
+      bool known(int id) => accounts.any((Account a) => a.id == id);
+      int? picked;
+      String accReason = '';
+
+      if (parent != null) {
+        final int? catDefault =
+            categoryAccounts[child ?? parent] ?? categoryAccounts[parent];
+        if (catDefault != null && known(catDefault)) {
+          picked = catDefault;
+          accReason = '按分类默认';
         }
-        if (accs.isEmpty) accs = await widget.repo.rankedAccountsAtHour(now);
-      } catch (_) {}
-      for (final int id in accs) {
-        if (accounts.any((Account a) => a.id == id)) {
-          accountId = id;
-          if (reason.isEmpty) reason = '按习惯';
-          break;
+        if (picked == null) {
+          try {
+            final List<int> recent =
+                await widget.repo.recentAccountsForCategories(<int>[
+              parent,
+              for (final TxnCategory c in _kidsOf(parent, categories)) c.id,
+            ]);
+            for (final int id in recent) {
+              if (known(id)) {
+                picked = id;
+                accReason = '按最近';
+                break;
+              }
+            }
+          } catch (_) {}
         }
       }
-      if (accountId == null &&
+      if (picked == null && defaultAccount != null && known(defaultAccount)) {
+        picked = defaultAccount;
+        accReason = '按默认账户';
+      }
+      if (picked == null &&
+          lastUsedAccount != null &&
+          known(lastUsedAccount)) {
+        picked = lastUsedAccount;
+        accReason = '沿用上次';
+      }
+      if (picked == null) {
+        List<int> byHourAcc = const <int>[];
+        try {
+          byHourAcc = await widget.repo.rankedAccountsAtHour(now);
+        } catch (_) {}
+        for (final int id in byHourAcc) {
+          if (known(id)) {
+            picked = id;
+            accReason = '按习惯';
+            break;
+          }
+        }
+      }
+      if (picked == null &&
           memory.accountId != null &&
-          accounts.any((Account a) => a.id == memory.accountId)) {
-        accountId = memory.accountId;
-        if (reason.isEmpty) reason = '沿用上次';
+          known(memory.accountId!)) {
+        picked = memory.accountId;
+        accReason = '沿用上次';
       }
+      accountId = picked;
+      if (reason.isEmpty && accReason.isNotEmpty) reason = accReason;
     }
     accountId ??= accounts.isEmpty ? null : accounts.first.id;
 
@@ -243,6 +302,8 @@ class _RecordPageState extends State<RecordPage> {
       _scene = scene;
       _initScene = scene;
       _autoReason = isNew ? reason : '';
+      _defaultAccount = defaultAccount;
+      _categoryAccounts = categoryAccounts;
       _ready = true;
     });
   }
@@ -326,28 +387,41 @@ class _RecordPageState extends State<RecordPage> {
       }
     }
 
-    List<int> accs = const <int>[];
+    int? picked;
     if (!_accTouched) {
-      try {
-        accs = await widget.repo.rankedAccountsForCategories(<int>[
-          pid,
-          for (final TxnCategory c in kids) c.id,
-        ]);
-      } catch (_) {}
+      final int cid = _childId ?? child ?? pid;
+      final int? catDefault = _categoryAccounts[cid] ?? _categoryAccounts[pid];
+      if (catDefault != null &&
+          _accounts.any((Account a) => a.id == catDefault)) {
+        picked = catDefault;
+      } else {
+        List<int> recent = const <int>[];
+        try {
+          recent = await widget.repo.recentAccountsForCategories(<int>[
+            pid,
+            for (final TxnCategory c in kids) c.id,
+          ]);
+        } catch (_) {}
+        for (final int id in recent) {
+          if (_accounts.any((Account a) => a.id == id)) {
+            picked = id;
+            break;
+          }
+        }
+      }
+      if (picked == null) {
+        final int? def = _defaultAccount;
+        if (def != null && _accounts.any((Account a) => a.id == def)) {
+          picked = def;
+        }
+      }
     }
 
     if (!mounted || _parentId != pid) return;
     setState(() {
       if (_childId == null && child != null) _childId = child;
       if (reason.isNotEmpty && _autoReason.isEmpty) _autoReason = reason;
-      if (!_accTouched) {
-        for (final int id in accs) {
-          if (_accounts.any((Account a) => a.id == id)) {
-            _accountId = id;
-            break;
-          }
-        }
-      }
+      if (!_accTouched && picked != null) _accountId = picked;
     });
   }
 
@@ -439,22 +513,36 @@ class _RecordPageState extends State<RecordPage> {
       return;
     }
     if (_isTransfer) {
-      final int? to = _toAccountId;
-      if (to == null) {
-        _toast('请选择转入账户');
-        return;
-      }
-      if (to == accountId) {
-        _toast('转出和转入不能是同一个账户');
-        return;
+      if (_transferExternal) {
+        if (_recipient.text.trim().isEmpty) {
+          _toast('请填写转给谁');
+          return;
+        }
+      } else {
+        final int? to = _toAccountId;
+        if (to == null) {
+          _toast('请选择转入账户');
+          return;
+        }
+        if (to == accountId) {
+          _toast('转出和转入不能是同一个账户');
+          return;
+        }
       }
     }
 
     setState(() => _saving = true);
     final String note = _note.text.trim();
+    final String recipient = _recipient.text.trim();
     final int? categoryId = _isTransfer ? null : (_childId ?? _parentId);
     final int mood = _isTransfer ? 0 : _mood;
     final String? scene = _isTransfer ? null : _scene;
+    final int? toAccount = _isTransfer
+        ? (_transferExternal ? null : _toAccountId)
+        : null;
+    final String? merchant = _isTransfer
+        ? (_transferExternal ? (recipient.isEmpty ? null : recipient) : null)
+        : widget.editing?.merchant;
 
     if (_isEditing) {
       await widget.repo.updateTxn(
@@ -463,9 +551,10 @@ class _RecordPageState extends State<RecordPage> {
         amount: cents,
         occurredAt: _date,
         accountId: accountId,
-        toAccountId: _isTransfer ? _toAccountId : null,
+        toAccountId: toAccount,
         categoryId: categoryId,
         note: note.isEmpty ? null : note,
+        merchant: merchant,
         inBudget: _inBudget,
         mood: mood,
         workState: scene,
@@ -475,8 +564,9 @@ class _RecordPageState extends State<RecordPage> {
         amount: cents,
         occurredAt: _date,
         fromAccountId: accountId,
-        toAccountId: _toAccountId!,
+        toAccountId: toAccount,
         note: note.isEmpty ? null : note,
+        merchant: merchant,
       );
     } else {
       await widget.repo.addTxn(
@@ -840,6 +930,16 @@ class _RecordPageState extends State<RecordPage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
       children: <Widget>[
+        XmSegmented<String>(
+          values: const <String>['own', 'external'],
+          labels: const <String>['自己账户互转', '对外转账'],
+          value: _transferExternal ? 'external' : 'own',
+          onChanged: (String v) => setState(() {
+            _transferExternal = v == 'external';
+            if (_transferExternal) _toAccountId = null;
+          }),
+        ),
+        const SizedBox(height: 16),
         Text('从哪个账户转出', style: _labelStyle),
         const SizedBox(height: 8),
         Wrap(
@@ -856,23 +956,40 @@ class _RecordPageState extends State<RecordPage> {
           ],
         ),
         const SizedBox(height: 16),
-        Text('转到哪个账户', style: _labelStyle),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: <Widget>[
-            for (final Account a in _accounts)
-              XmChoice(
-                label: a.displayName,
-                dense: true,
-                selected: _toAccountId == a.id,
-                onTap: () => setState(() {
-                  _toAccountId = a.id;
-                }),
-              ),
-          ],
-        ),
+        if (_transferExternal) ...<Widget>[
+          Text('转给谁', style: _labelStyle),
+          const SizedBox(height: 8),
+          XmField(
+            controller: _recipient,
+            hint: '对方名字 / 外部账户（必填）',
+            maxLength: 20,
+            onChanged: (String _) => setState(() {}),
+            textInputAction: TextInputAction.done,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '对外转账只从转出账户扣钱，不增加别的账户余额，也不计入收支和预算。',
+            style: Xm.text(11.5, FontWeight.w400, color: Xm.ink3, height: 1.5),
+          ),
+        ] else ...<Widget>[
+          Text('转到哪个账户', style: _labelStyle),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              for (final Account a in _accounts)
+                XmChoice(
+                  label: a.displayName,
+                  dense: true,
+                  selected: _toAccountId == a.id,
+                  onTap: () => setState(() {
+                    _toAccountId = a.id;
+                  }),
+                ),
+            ],
+          ),
+        ],
         const SizedBox(height: 16),
         XmField(
           controller: _note,

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/dates.dart';
 import '../../core/money.dart';
 import '../../core/theme.dart';
+import '../../core/wish_progress.dart';
 import '../../data/models.dart';
 import '../../data/repo.dart';
 import '../../state/data_bus.dart';
@@ -599,27 +600,12 @@ class _AssetsPageState extends State<AssetsPage> {
   }
 
   /// 离预计购买日期还有多久：充裕绿、快到了黄、到点或超期红。
-  /// 离预计购买日期还有多久：充裕绿、快到了黄、到点或超期红。
   ///
-  /// 长度 = 已过时间 ÷ 总跨度，越接近预计日期越满。
-  /// 总跨度取「加入那天 → 预计日期」，但**最少按 30 天算**：
-  /// 否则今天加、今天到期这种条目窗口只有几小时，条子永远是空的，
-  /// 看起来就像"没动过"。
+  /// 长度只看「还剩几天」，固定按 60 天窗口算（见 core/wish_progress.dart）：
+  /// 剩 19 天一定比剩 34 天更满，不会因为创建日期不同而颠倒。
   Widget _wishProgress(Wish w) {
-    const Duration minSpan = Duration(days: 30);
-    final DateTime target = w.targetAt!;
-    final DateTime created = w.createdAt;
-
-    Duration span = target.difference(created);
-    if (span < minSpan) span = minSpan;
-    final DateTime start = target.subtract(span);
-
-    final double raw = DateTime.now().difference(start).inSeconds /
-        (span.inSeconds == 0 ? 1 : span.inSeconds);
-    final double clamped = raw.clamp(0.0, 1.0);
-    // 刚加进来时几乎是 0%，留一小段颜色，免得看起来像坏了
-    final double frac = clamped < 0.04 ? 0.04 : clamped;
     final int? days = w.daysLeft;
+    final double frac = wishProgressFraction(days);
 
     // 绿 / 黄 / 红，颜色要够饱和才看得见
     final Color color = (days != null && days <= 0)

@@ -1,8 +1,8 @@
 {
-  "versionCode": 37,
-  "versionName": "2.7.0",
-  "apkUrl": "https://github.com/yanyuan-cn/xiaoman/releases/download/v2.7.0/app-release.apk",
-  "sha256": "1EDAB8C85B0A8D9ED00C8DCBCD4D88BEB7051F80E6944C5B820E7530A843143A",
+  "versionCode": 38,
+  "versionName": "2.8.0",
+  "apkUrl": "https://github.com/yanyuan-cn/xiaoman/releases/download/v2.8.0/app-release.apk",
+  "sha256": "02A4C1CADA2E8F4A49D0D53FB69C986815D0BAE1E2E2179E9F25DF753B4ACFCD",
   "url": "https://github.com/yanyuan-cn/xiaoman/releases",
-  "notes": "2.7.0：记账预选重写——按这个点的习惯预选分类/账户/「当时在干嘛」；选了食品餐饮会按时间挑早餐午餐晚餐；备注写商家名能自动归类；猜不到就沿用上次。想买改名叫计划。"
+  "notes": "2.8.0：首页分类展开可点「查看全部」看本月/本预算全部流水；付款账户预选改为最近使用，设置里可设默认付款账户与按分类指定；转账新增对外转账；修复计划进度条顺序；新增开屏动画。"
 }

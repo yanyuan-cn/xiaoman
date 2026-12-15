@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
 
 import 'models.dart';
@@ -289,6 +291,7 @@ class Repo {
     int? toAccountId,
     int? categoryId,
     String? note,
+    String? merchant,
     bool inBudget = true,
     int mood = 0,
     String? workState,
@@ -303,6 +306,7 @@ class Repo {
         'to_account_id': toAccountId,
         'category_id': categoryId,
         'note': note,
+        'merchant': merchant,
         'in_budget': inBudget ? 1 : 0,
         'mood': mood,
         'work_state': workState,
@@ -313,13 +317,17 @@ class Repo {
     );
   }
 
-  /// 账户之间转账：一条记录，from 减、to 加
+  /// 账户之间转账：一条记录，from 减、to 加。
+  ///
+  /// [toAccountId] 为 null 表示对外转账（转给别人 / 外部账户），
+  /// 只在 from 账户上扣钱；收款方名字放 [merchant]。
   Future<int> addTransfer({
     required int amount,
     required DateTime occurredAt,
     required int fromAccountId,
-    required int toAccountId,
+    int? toAccountId,
     String? note,
+    String? merchant,
   }) async {
     final int now = DateTime.now().millisecondsSinceEpoch;
     return db.insert('txns', <String, Object?>{
@@ -330,7 +338,7 @@ class Repo {
       'to_account_id': toAccountId,
       'category_id': null,
       'note': note,
-      'merchant': null,
+      'merchant': merchant,
       'source': 'manual',
       'external_id': null,
       'dedup_hash': null,
@@ -689,6 +697,84 @@ class Repo {
       for (final Map<String, Object?> r in rows)
         if ((r['v'] as num?) != null) (r['v']! as num).toInt(),
     ];
+  }
+
+  /// 这些分类（一级 + 它的子类）**最近**用过的账户，按最后一次使用时间倒序。
+  /// 和按次数排的 rankedAccountsForCategories 分开：用户要的是「最近用的」。
+  Future<List<int>> recentAccountsForCategories(
+    List<int> categoryIds, {
+    int limit = 3,
+  }) async {
+    if (categoryIds.isEmpty) return const <int>[];
+    final String inCats = categoryIds.map((int _) => '?').join(', ');
+    final List<Map<String, Object?>> rows = await db.rawQuery(
+      'SELECT account_id AS v, MAX(occurred_at) AS last_at FROM txns '
+      "WHERE deleted_at IS NULL AND kind = 'expense' AND account_id IS NOT NULL "
+      'AND category_id IN ($inCats) '
+      'GROUP BY account_id ORDER BY last_at DESC LIMIT $limit',
+      <Object>[...categoryIds],
+    );
+    return <int>[
+      for (final Map<String, Object?> r in rows)
+        if ((r['v'] as num?) != null) (r['v']! as num).toInt(),
+    ];
+  }
+
+  /// 最近一次记账用的账户（不分分类）。
+  Future<int?> lastUsedAccount() async {
+    final List<Map<String, Object?>> rows = await db.rawQuery(
+      "SELECT account_id AS v FROM txns WHERE deleted_at IS NULL "
+      'AND account_id IS NOT NULL ORDER BY occurred_at DESC, id DESC LIMIT 1',
+    );
+    if (rows.isEmpty) return null;
+    return (rows.first['v'] as num?)?.toInt();
+  }
+
+  /// 全局默认付款账户（「设置 → 默认付款账户」里指定的）。
+  Future<int?> defaultPaymentAccount() async {
+    final String? v = await getSetting('default_account_id');
+    return int.tryParse(v ?? '');
+  }
+
+  Future<void> setDefaultPaymentAccount(int? accountId) {
+    return setSetting('default_account_id', accountId?.toString());
+  }
+
+  /// 每个一级分类指定的默认账户：categoryId -> accountId。
+  Future<Map<int, int>> categoryDefaultAccounts() async {
+    final String? raw = await getSetting('category_default_accounts');
+    if (raw == null || raw.isEmpty) return <int, int>{};
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is! Map) return <int, int>{};
+      final Map<int, int> out = <int, int>{};
+      decoded.forEach((Object? k, Object? v) {
+        final int? cid = int.tryParse('$k');
+        if (cid != null && v is int) out[cid] = v;
+      });
+      return out;
+    } catch (_) {
+      return <int, int>{};
+    }
+  }
+
+  Future<void> setCategoryDefaultAccount(int categoryId, int? accountId) async {
+    final Map<int, int> map = await categoryDefaultAccounts();
+    if (accountId == null) {
+      map.remove(categoryId);
+    } else {
+      map[categoryId] = accountId;
+    }
+    if (map.isEmpty) {
+      await setSetting('category_default_accounts', null);
+      return;
+    }
+    await setSetting(
+      'category_default_accounts',
+      jsonEncode(<String, int>{
+        for (final MapEntry<int, int> e in map.entries) '${e.key}': e.value,
+      }),
+    );
   }
 
   /// 这个点最常用的账户（不分分类）。

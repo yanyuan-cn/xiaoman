@@ -10,6 +10,7 @@ import 'data/db.dart';
 import 'data/repo.dart';
 import 'features/home/root_page.dart';
 import 'state/data_bus.dart';
+import 'ui/splash.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -90,7 +91,39 @@ class _XiaomanAppState extends State<XiaomanApp> with WidgetsBindingObserver {
         GlobalCupertinoLocalizations.delegate,
       ],
       theme: Xm.theme(),
-      home: RootPage(repo: widget.repo),
+      home: _SplashGate(repo: widget.repo),
+    );
+  }
+}
+
+/// 先让首页在开屏动画下面加载，动画播完就把它拿掉，不会白屏等数据。
+class _SplashGate extends StatefulWidget {
+  const _SplashGate({required this.repo});
+
+  final Repo repo;
+
+  @override
+  State<_SplashGate> createState() => _SplashGateState();
+}
+
+class _SplashGateState extends State<_SplashGate> {
+  bool _showSplash = true;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        RootPage(repo: widget.repo),
+        if (_showSplash)
+          Positioned.fill(
+            child: XmSplash(
+              onDone: () {
+                if (mounted) setState(() => _showSplash = false);
+              },
+            ),
+          ),
+      ],
     );
   }
 }

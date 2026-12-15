@@ -360,7 +360,9 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
   Widget _txnRow(Txn t) {
     final TxnCategory? c =
         t.categoryId == null ? null : _categories[t.categoryId];
-    final String title = t.isTransfer ? '转账' : (c?.name ?? '未分类');
+    final String title = t.isTransfer
+        ? (t.toAccountId == null ? '对外转账' : '转账')
+        : (c?.name ?? '未分类');
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Row(

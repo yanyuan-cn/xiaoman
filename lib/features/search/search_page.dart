@@ -205,7 +205,12 @@ class _SearchPageState extends State<SearchPage> {
         final Txn t = _results[i];
         final String title;
         if (t.isTransfer) {
-          title = '转账 · ${acc[t.accountId]?.name ?? '?'} → ${acc[t.toAccountId]?.name ?? '?'}';
+          final bool external = t.toAccountId == null;
+          final String target = external
+              ? ((t.merchant ?? '').trim().isEmpty ? '外部' : t.merchant!.trim())
+              : (acc[t.toAccountId]?.name ?? '?');
+          title = '${external ? '对外转账' : '转账'} · '
+              '${acc[t.accountId]?.name ?? '?'} → $target';
         } else {
           final TxnCategory? c = t.categoryId == null ? null : cat[t.categoryId];
           title = '${c?.name ?? '未分类'}${(t.note ?? '').isEmpty ? '' : ' · ${t.note}'}';

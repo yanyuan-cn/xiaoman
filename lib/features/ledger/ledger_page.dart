@@ -14,6 +14,7 @@ import '../detail/txn_detail_page.dart';
 import '../import/import_page.dart';
 import '../record/record_page.dart';
 import '../search/search_page.dart';
+import 'category_txns_page.dart';
 
 /// 首页：额度卡（可展开本月账本）+ 超支分类（可展开流水）+ 本月流水。
 ///
@@ -1113,7 +1114,9 @@ class _LedgerPageState extends State<LedgerPage> {
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       child: Text('这个分类还没有记录',
                           style: Xm.text(12, FontWeight.w400, color: Xm.ink3)),
-                    ),
+                    )
+                  else
+                    _catAllRow(c),
                 ],
               ),
             ),
@@ -1121,6 +1124,48 @@ class _LedgerPageState extends State<LedgerPage> {
         ],
       ),
     );
+  }
+
+  /// 展开区底部：「查看全部」——点进去看这个分类本月 / 本预算的全部流水。
+  Widget _catAllRow(_CatStat c) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => _openCategoryTxns(c),
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: Xm.line, width: 0.6)),
+          ),
+          padding: const EdgeInsets.fromLTRB(15, 9, 15, 9),
+          child: Row(
+            children: <Widget>[
+              Text('查看全部 ${c.txns.length} 笔',
+                  style: Xm.text(12.5, FontWeight.w600, color: Xm.brand)),
+              const Spacer(),
+              Text('本月 / 本预算', style: Xm.captionS),
+              const SizedBox(width: 2),
+              Icon(Icons.chevron_right_rounded, size: 15, color: Xm.ink3),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openCategoryTxns(_CatStat c) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext _) => CategoryTxnsPage(
+          repo: widget.repo,
+          categoryId: c.id,
+          categoryName: c.name,
+          month: _state.month,
+          budgetType: _state.budgetType,
+          budgetStartDay: _state.budgetStartDay,
+        ),
+      ),
+    );
+    if (mounted) await _state.load();
   }
 
   Widget _miniRow(Txn t, {bool first = false}) {
@@ -1269,9 +1314,13 @@ class _LedgerPageState extends State<LedgerPage> {
     final String amount;
 
     if (t.isTransfer) {
-      title = '转账';
+      final bool external = t.toAccountId == null;
+      title = external ? '对外转账' : '转账';
       iconColor = Xm.catColor(4);
-      meta = '${a?.name ?? '未知'} → ${to?.name ?? '未知'}'
+      final String target = external
+          ? ((t.merchant ?? '').isNotEmpty ? t.merchant! : '外部')
+          : (to?.name ?? '未知');
+      meta = '${a?.name ?? '未知'} → $target'
           '${(t.note ?? '').isNotEmpty ? ' · ${t.note}' : ''}';
       amount = formatCents(t.amount);
     } else {

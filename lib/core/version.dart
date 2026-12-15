@@ -1,7 +1,7 @@
 /// 版本信息。改了 pubspec 里的 version，这里也要同步改。
 const String kAppName = '小满';
-const String kAppVersion = '2.7.0';
-const int kAppBuild = 37;
+const String kAppVersion = '2.8.0';
+const int kAppBuild = 38;
 
 /// 更新清单地址，按顺序尝试，第一个成功的就用。
 /// 国内 raw.githubusercontent.com 基本连不上，所以前面放镜像。
@@ -30,6 +30,15 @@ const String kReleasePageUrl =
 const String kRepoUrl = 'https://github.com/yanyuan-cn/xiaoman';
 
 const String kChangelog = '''
+2.8.0
+· 首页「花得最多」的每个分类展开后多了「查看全部」，点进去能看这个分类本月或本预算周期的全部流水
+· 付款账户预选改用「最近用过的」：之前按次数排，很久以前用过的反而被选上
+· 设置里新增「付款账户默认值」：可以设一个全局默认付款账户，也能给每个分类单独指定
+· 新建账单按分类自动匹配账户：分类指定 → 该分类最近用的 → 全局默认 → 最近一次记账
+· 转账界面新增「对外转账」：转给别人的账户，只从转出账户扣钱，不增加自己账户余额
+· 修复计划进度条：剩 19 天的条子比剩 34 天的还短；现在只按剩余天数算，统一按 60 天窗口
+· 新增开屏动画：墨绿底、方孔钱慢慢亮起、「小满」淡入，随后进入首页
+
 2.7.0
 · 记账预选更聪明：先看这个点平时记什么，选了「食品餐饮」还会按时间挑早餐 / 午餐 / 晚餐
 · 备注里写商家名会自动归类：以前记过「罗森」「沃尔玛」，这次打上去就直接把分类选好

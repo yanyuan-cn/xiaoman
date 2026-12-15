@@ -88,7 +88,13 @@ class _TxnDetailPageState extends State<TxnDetailPage> {
 
   String get _accountText => _accounts[_t.accountId]?.name ?? '未知账户';
 
-  String get _toAccountText => _accounts[_t.toAccountId]?.name ?? '未知账户';
+  String get _toAccountText {
+    if (_t.toAccountId != null) {
+      return _accounts[_t.toAccountId]?.name ?? '未知账户';
+    }
+    final String who = (_t.merchant ?? '').trim();
+    return who.isEmpty ? '外部账户' : who;
+  }
 
   String _fullTime(DateTime d) =>
       '${fmtDate(d)} ${two(d.hour)}:${two(d.minute)}';
@@ -251,7 +257,9 @@ class _TxnDetailPageState extends State<TxnDetailPage> {
           Text(
             (_t.merchant ?? '').isNotEmpty
                 ? _t.merchant!
-                : (isTransfer ? '账户转账' : _categoryText),
+                : (isTransfer
+                    ? (_t.toAccountId == null ? '对外转账' : '账户转账')
+                    : _categoryText),
             style: Xm.text(14, FontWeight.w400,
                 spacing: 0.1, color: Xm.ink2),
           ),
@@ -261,10 +269,12 @@ class _TxnDetailPageState extends State<TxnDetailPage> {
   }
 
   Widget _kvCard(bool isTransfer) {
+    final bool external = isTransfer && _t.toAccountId == null;
     return _card(<Widget>[
-      _kv('分类', isTransfer ? '转账' : _categoryText),
+      _kv('分类',
+          isTransfer ? (external ? '对外转账' : '转账') : _categoryText),
       _kv('账户', _accountText),
-      if (isTransfer) _kv('转入', _toAccountText),
+      if (isTransfer) _kv(external ? '转给' : '转入', _toAccountText),
       _kv('时间', _fullTime(_t.occurredAt)),
       if ((_t.note ?? '').isNotEmpty) _kv('备注', _t.note!),
       if (!isTransfer)
