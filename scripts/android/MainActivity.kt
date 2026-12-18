@@ -108,7 +108,8 @@ class MainActivity : FlutterActivity() {
                                 "notificationsEnabled" to AutoBookPrefs.notificationsEnabled(this),
                                 "dedupSeconds" to AutoBookPrefs.dedupSeconds(this),
                                 "packages" to AutoBookPrefs.packages(this),
-                                "pending" to AutoBookPrefs.pending(this)
+                                "pending" to AutoBookPrefs.pending(this),
+                                "lastEvent" to AutoBookPrefs.lastEvent(this)
                             )
                         )
                     }

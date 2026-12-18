@@ -169,8 +169,8 @@ object Reminder {
 
     /** 应用图标做通知图标；个别 ROM 不认就用系统图标兜底，避免直接崩 */
     private fun notificationIcon(ctx: Context): Int {
-        val own = ctx.applicationInfo.icon
-        return if (own != 0) own else android.R.drawable.ic_dialog_info
+        // 自适应图标做通知小图标在部分机型会被判无效，直接发不出去，用系统图标最稳。
+        return android.R.drawable.ic_dialog_info
     }
 }
 

@@ -98,6 +98,33 @@ object AutoBookPrefs {
     fun clearPending(ctx: Context) {
         pendingPrefs(ctx).edit().remove("bill").apply()
     }
+
+    /** 最近一次收到的候选通知，用于设置页排查「为什么没反应」。 */
+    fun lastEvent(ctx: Context): Map<String, Any>? {
+        val raw = prefs(ctx).getString("last_event", null) ?: return null
+        return try {
+            val o = JSONObject(raw)
+            mapOf(
+                "packageName" to o.optString("packageName", ""),
+                "title" to o.optString("title", ""),
+                "text" to o.optString("text", ""),
+                "result" to o.optString("result", ""),
+                "timeMs" to o.optLong("timeMs", 0L)
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun setLastEvent(ctx: Context, pkg: String, title: String, text: String, result: String) {
+        val o = JSONObject()
+        o.put("packageName", pkg)
+        o.put("title", title.take(60))
+        o.put("text", text.take(120))
+        o.put("result", result)
+        o.put("timeMs", System.currentTimeMillis())
+        prefs(ctx).edit().putString("last_event", o.toString()).apply()
+    }
 }
 
 /** Parses payment notifications into a draft bill. Pure text, no side effects. */
@@ -231,15 +258,20 @@ object PaymentParser {
 
 /** Posts the "found a bill" notification that opens the app's confirm sheet. */
 object AutoBillNotifier {
-    private const val CHANNEL = "xiaoman_auto"
+    private const val CHANNEL = "xiaoman_auto_v2"
+    private const val LEGACY_CHANNEL = "xiaoman_auto"
     private const val NOTIFY_ID = 4502
 
     private fun ensureChannel(ctx: Context) {
         if (Build.VERSION.SDK_INT < 26) return
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        if (nm.getNotificationChannel(CHANNEL) != null) return
-        val ch = NotificationChannel(CHANNEL, "自动记账提示", NotificationManager.IMPORTANCE_DEFAULT)
+        // 旧通道是普通优先级，不会弹横幅；删掉换成高优先级。
+        nm.deleteNotificationChannel(LEGACY_CHANNEL)
+        val existing = nm.getNotificationChannel(CHANNEL)
+        if (existing != null && existing.importance >= NotificationManager.IMPORTANCE_HIGH) return
+        val ch = NotificationChannel(CHANNEL, "自动记账提醒", NotificationManager.IMPORTANCE_HIGH)
         ch.description = "识别到支付通知后提醒确认记账"
+        ch.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         nm.createNotificationChannel(ch)
     }
 
@@ -266,12 +298,17 @@ object AutoBillNotifier {
             @Suppress("DEPRECATION")
             Notification.Builder(ctx)
         }
-        val iconRes = ctx.applicationInfo.icon.let { if (it != 0) it else android.R.drawable.ic_dialog_info }
-        n.setSmallIcon(iconRes)
+        // 自适应图标做通知小图标在部分系统会被判无效导致通知发不出去，这里用系统图标。
+        n.setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_EVENT)
             .setContentIntent(pi)
+        if (Build.VERSION.SDK_INT < 26) {
+            @Suppress("DEPRECATION")
+            n.setPriority(Notification.PRIORITY_HIGH)
+        }
         try {
             nm.notify(NOTIFY_ID, n.build())
         } catch (_: SecurityException) {
@@ -285,9 +322,7 @@ class AutoBillListenerService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         try {
-            if (sbn.isOngoing) return
             val ctx = applicationContext
-            if (!AutoBookPrefs.enabled(ctx)) return
             val pkg = sbn.packageName ?: return
             if (pkg == ctx.packageName) return
             if (!AutoBookPrefs.packages(ctx).contains(pkg)) return
@@ -297,10 +332,32 @@ class AutoBillListenerService : NotificationListenerService() {
             val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
             val big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString() ?: ""
             val sub = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString() ?: ""
-            val bill = PaymentParser.parse(pkg, title, text, big, sub) ?: return
+            val preview = listOf(title, big.ifBlank { text })
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
+            if (preview.isBlank()) return
+            // 大多数聊天通知跟钱无关，先做个便宜的关键词预筛，避免每次通知都写盘。
+            val moneyHint = Regex("[¥￥]|元|人民币|RMB|支付|付款|消费|扣款|到账|收款|退款")
+            if (!moneyHint.containsMatchIn(preview)) return
+            if (!AutoBookPrefs.enabled(ctx)) {
+                AutoBookPrefs.setLastEvent(ctx, pkg, title, preview, "跳过：自动记账未开启")
+                return
+            }
+            val bill = PaymentParser.parse(pkg, title, text, big, sub)
+            if (bill == null) {
+                AutoBookPrefs.setLastEvent(ctx, pkg, title, preview, "未识别为账单")
+                return
+            }
             val dedupKey = pkg + "|" + bill.type + "|" + bill.amountCents + "|" + bill.merchant
-            if (!AutoBookPrefs.allowDedup(ctx, dedupKey)) return
+            if (!AutoBookPrefs.allowDedup(ctx, dedupKey)) {
+                AutoBookPrefs.setLastEvent(ctx, pkg, title, preview, "重复通知已合并")
+                return
+            }
             AutoBookPrefs.putPending(ctx, bill)
+            val kind = if (bill.type == "income") "收入" else "支出"
+            val yuan = String.format("%.2f", bill.amountCents / 100.0)
+            AutoBookPrefs.setLastEvent(ctx, pkg, title, preview,
+                "已识别：$kind ¥$yuan · ${bill.merchant}")
             AutoBillNotifier.notify(ctx, bill)
         } catch (_: Exception) {
             // Never let a malformed notification crash the listener.

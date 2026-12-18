@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/dates.dart';
 import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
@@ -44,6 +45,11 @@ class _StatsPageState extends State<StatsPage> {
   List<DateTime> _months = const <DateTime>[];
   List<int> _trend = const <int>[];
   List<MonthSummary> _yearMonths = const <MonthSummary>[];
+  int? _pieIndex;
+  int? _selectedMonth;
+  String? _openKey;
+  List<Txn> _openTxns = const <Txn>[];
+  bool _openLoading = false;
 
   @override
   void initState() {
@@ -63,7 +69,13 @@ class _StatsPageState extends State<StatsPage> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _pieIndex = null;
+      _selectedMonth = null;
+      _openKey = null;
+      _openTxns = const <Txn>[];
+    });
     final List<TxnCategory> cats = await widget.repo.categories();
 
     if (_mode == 'month') {
@@ -160,6 +172,135 @@ class _StatsPageState extends State<StatsPage> {
       if (p != null) return '${p.name} · ${c.name}';
     }
     return c.name;
+  }
+
+  bool _hasChildren(int id) =>
+      _categories.any((TxnCategory c) => c.parentId == id);
+
+  bool _matchesCategory(Txn t, int catId) {
+    final int? cid = t.categoryId;
+    if (cid == null) return false;
+    if (cid == catId) return true;
+    if (_hasChildren(catId)) return _cat(cid)?.parentId == catId;
+    return false;
+  }
+
+  Future<void> _toggleDetail({
+    required String key,
+    required int categoryId,
+    required String kind,
+    required DateTime from,
+    required DateTime to,
+  }) async {
+    if (_openKey == key) {
+      setState(() {
+        _openKey = null;
+        _openTxns = const <Txn>[];
+        _openLoading = false;
+      });
+      return;
+    }
+    setState(() {
+      _openKey = key;
+      _openLoading = true;
+      _openTxns = const <Txn>[];
+    });
+    final List<Txn> all = await widget.repo.txnsBetween(from, to);
+    if (!mounted || _openKey != key) return;
+    final List<Txn> list = all
+        .where((Txn t) => t.kind == kind && _matchesCategory(t, categoryId))
+        .toList()
+      ..sort((Txn a, Txn b) => b.occurredAtMs.compareTo(a.occurredAtMs));
+    setState(() {
+      _openTxns = list;
+      _openLoading = false;
+    });
+  }
+
+  void _onPieTap(
+    Offset p,
+    List<MapEntry<String, int>> slices,
+    int sum,
+  ) {
+    final double dx = p.dx - 90;
+    final double dy = p.dy - 90;
+    final double dist = math.sqrt(dx * dx + dy * dy);
+    if (dist < 54 || dist > 96 || sum <= 0) {
+      setState(() => _pieIndex = null);
+      return;
+    }
+    double ang = math.atan2(dy, dx) + math.pi / 2;
+    if (ang < 0) ang += 2 * math.pi;
+    double start = 0;
+    for (int i = 0; i < slices.length; i++) {
+      final double full = 2 * math.pi * slices[i].value / sum;
+      if (ang >= start && ang < start + full) {
+        setState(() => _pieIndex = _pieIndex == i ? null : i);
+        return;
+      }
+      start += full;
+    }
+  }
+
+  Widget _detailBody() {
+    if (_openLoading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 12),
+        child: Center(
+          child: SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      );
+    }
+    if (_openTxns.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 4),
+        child: Text('这段范围内没有明细',
+            style: TextStyle(fontSize: 11.5, color: Xm.ink3)),
+      );
+    }
+    return Column(
+      children: <Widget>[
+        const SizedBox(height: 2),
+        for (final Txn t in _openTxns)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Row(
+              children: <Widget>[
+                SizedBox(
+                  width: 52,
+                  child: Text(fmtMonthDay(t.occurredAt),
+                      style: TextStyle(fontSize: 11.5, color: Xm.ink3)),
+                ),
+                Expanded(
+                  child: Text(
+                    (t.note ?? '').isNotEmpty
+                        ? t.note!
+                        : ((t.merchant ?? '').isNotEmpty
+                            ? t.merchant!
+                            : _catName(t.categoryId ?? -1)),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12.5),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '${t.kind == 'income' ? '+' : '-'}¥${formatCents(t.amount)}',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    color: t.kind == 'income' ? _green : Xm.expense,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
   }
 
   @override
@@ -304,6 +445,10 @@ class _StatsPageState extends State<StatsPage> {
             ? const Color(0xFFBFC4CA)
             : _kPalette[i % _kPalette.length],
     ];
+    final int? sel =
+        (_pieIndex != null && _pieIndex! >= 0 && _pieIndex! < slices.length)
+            ? _pieIndex
+            : null;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -318,71 +463,117 @@ class _StatsPageState extends State<StatsPage> {
             child: Stack(
               alignment: Alignment.center,
               children: <Widget>[
-                TweenAnimationBuilder<double>(
-                  tween: Tween<double>(begin: 0, end: 1),
-                  duration: const Duration(milliseconds: 1020),
-                  curve: XmEase.e1,
-                  builder: (BuildContext ctx, double t, Widget? _) => CustomPaint(
-                    size: const Size(180, 180),
-                    painter: _DonutPainter(
-                      slices: <int>[
-                        for (final MapEntry<String, int> e in slices) e.value
-                      ],
-                      colors: colors,
-                      progress: t,
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (TapUpDetails d) =>
+                      _onPieTap(d.localPosition, slices, sum),
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(begin: 0, end: 1),
+                    duration: const Duration(milliseconds: 1020),
+                    curve: XmEase.e1,
+                    builder: (BuildContext ctx, double t, Widget? _) =>
+                        CustomPaint(
+                      size: const Size(180, 180),
+                      painter: _DonutPainter(
+                        slices: <int>[
+                          for (final MapEntry<String, int> e in slices) e.value
+                        ],
+                        colors: colors,
+                        progress: t,
+                      ),
                     ),
                   ),
                 ),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(_kind == 'expense' ? '支出' : '收入',
-                        style: TextStyle(
-                            fontSize: 11, color: Xm.ink3)),
-                    const SizedBox(height: 2),
-                    Text('¥${formatCents(sum)}',
-                        style: const TextStyle(
-                            fontSize: 17, fontWeight: FontWeight.w600)),
-                  ],
+                IgnorePointer(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      if (sel == null) ...<Widget>[
+                        Text(_kind == 'expense' ? '支出' : '收入',
+                            style: TextStyle(
+                                fontSize: 11, color: Xm.ink3)),
+                        const SizedBox(height: 2),
+                        Text('¥${formatCents(sum)}',
+                            style: const TextStyle(
+                                fontSize: 17, fontWeight: FontWeight.w600)),
+                      ] else ...<Widget>[
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Text(
+                            slices[sel].key,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 11, color: Xm.ink3),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          sum == 0
+                              ? '0%'
+                              : '${(slices[sel].value * 100 / sum).toStringAsFixed(1)}%',
+                          style: const TextStyle(
+                              fontSize: 17, fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 1),
+                        Text('¥${formatCents(slices[sel].value)}',
+                            style: TextStyle(fontSize: 10.5, color: Xm.ink3)),
+                      ],
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 8),
           for (int i = 0; i < slices.length; i++)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: Row(
-                children: <Widget>[
-                  Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: colors[i],
-                      borderRadius: BorderRadius.circular(2),
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () =>
+                  setState(() => _pieIndex = _pieIndex == i ? null : i),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  children: <Widget>[
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: colors[i],
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(slices[i].key,
-                        style: const TextStyle(fontSize: 13)),
-                  ),
-                  Text('¥${formatCents(slices[i].value)}',
-                      style: TextStyle(
-                          fontSize: 12, color: Xm.ink3)),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 48,
-                    child: Text(
-                      sum == 0
-                          ? '0%'
-                          : '${(slices[i].value * 100 / sum).toStringAsFixed(1)}%',
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(
-                          fontSize: 12, fontWeight: FontWeight.w500),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(slices[i].key,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: sel == i
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                            color: sel == i ? Xm.brand : null,
+                          )),
                     ),
-                  ),
-                ],
+                    Text('¥${formatCents(slices[i].value)}',
+                        style: TextStyle(
+                            fontSize: 12, color: Xm.ink3)),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      width: 48,
+                      child: Text(
+                        sum == 0
+                            ? '0%'
+                            : '${(slices[i].value * 100 / sum).toStringAsFixed(1)}%',
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: sel == i
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           const SizedBox(height: 8),
@@ -448,7 +639,7 @@ class _StatsPageState extends State<StatsPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Padding(
-            padding: EdgeInsets.only(left: 4, bottom: 12),
+            padding: const EdgeInsets.only(left: 4, bottom: 12),
             child: Text('每月支出 / 收入',
                 style: TextStyle(fontSize: 12, color: Xm.ink3)),
           ),
@@ -459,29 +650,47 @@ class _StatsPageState extends State<StatsPage> {
               children: <Widget>[
                 for (int i = 0; i < _yearMonths.length; i++)
                   Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: <Widget>[
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: <Widget>[
-                            _bar(_yearMonths[i].expense, max,
-                                const Color(0xFFC9704A)),
-                            const SizedBox(width: 2),
-                            _bar(_yearMonths[i].income, max, _green),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text('${i + 1}',
-                            style: TextStyle(
-                                fontSize: 9, color: Xm.ink3)),
-                      ],
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => setState(() =>
+                          _selectedMonth =
+                              _selectedMonth == i + 1 ? null : i + 1),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: <Widget>[
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: <Widget>[
+                              _bar(_yearMonths[i].expense, max,
+                                  const Color(0xFFC9704A)),
+                              const SizedBox(width: 2),
+                              _bar(_yearMonths[i].income, max, _green),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text('${i + 1}',
+                              style: TextStyle(
+                                fontSize: 9,
+                                color: _selectedMonth == i + 1
+                                    ? Xm.brand
+                                    : Xm.ink3,
+                                fontWeight: _selectedMonth == i + 1
+                                    ? FontWeight.w700
+                                    : FontWeight.w400,
+                              )),
+                        ],
+                      ),
                     ),
                   ),
               ],
             ),
           ),
+          if (_selectedMonth != null && _selectedMonth! <= _yearMonths.length)
+            Padding(
+              padding: const EdgeInsets.only(left: 4, top: 12, bottom: 2),
+              child: _monthDetail(_selectedMonth! - 1),
+            ),
           const SizedBox(height: 10),
           Row(
             children: <Widget>[
@@ -504,6 +713,53 @@ class _StatsPageState extends State<StatsPage> {
         color: color,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(2)),
       ),
+    );
+  }
+
+  Widget _monthDetail(int index) {
+    final MonthSummary s = _yearMonths[index];
+    int exp = 0;
+    int inc = 0;
+    for (final MonthSummary m in _yearMonths) {
+      exp += m.expense;
+      inc += m.income;
+    }
+    String pct(int v, int total) =>
+        total == 0 ? '0%' : '${(v * 100 / total).toStringAsFixed(1)}%';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text('${index + 1} 月 · 占全年',
+            style: TextStyle(fontSize: 11.5, color: Xm.ink3)),
+        const SizedBox(height: 5),
+        Row(
+          children: <Widget>[
+            _legendDot(const Color(0xFFC9704A), '支出'),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '¥${formatCents(s.expense)}  ${pct(s.expense, exp)}',
+                style: const TextStyle(
+                    fontSize: 12.5, fontWeight: FontWeight.w500),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: <Widget>[
+            _legendDot(_green, '收入'),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '¥${formatCents(s.income)}  ${pct(s.income, inc)}',
+                style: const TextStyle(
+                    fontSize: 12.5, fontWeight: FontWeight.w500),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -531,6 +787,7 @@ class _StatsPageState extends State<StatsPage> {
     final int max = entries.first.value;
     final int sum =
         entries.fold<int>(0, (int s, MapEntry<int, int> e) => s + e.value);
+    final String kind = title.contains('收入') ? 'income' : 'expense';
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
@@ -550,37 +807,53 @@ class _StatsPageState extends State<StatsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: Text(_catName(e.key),
-                            style: const TextStyle(fontSize: 13)),
-                      ),
-                      Text('¥${formatCents(e.value)}',
-                          style: const TextStyle(
-                              fontSize: 13, fontWeight: FontWeight.w500)),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        width: 46,
-                        child: Text(
-                          '${(e.value * 100 / sum).toStringAsFixed(1)}%',
-                          textAlign: TextAlign.right,
-                          style: TextStyle(
-                              fontSize: 11, color: Xm.ink3),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => _toggleDetail(
+                      key: 'y:$kind:$_year:${e.key}',
+                      categoryId: e.key,
+                      kind: kind,
+                      from: DateTime(_year),
+                      to: DateTime(_year + 1),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Text(_catName(e.key),
+                                  style: const TextStyle(fontSize: 13)),
+                            ),
+                            Text('¥${formatCents(e.value)}',
+                                style: const TextStyle(
+                                    fontSize: 13, fontWeight: FontWeight.w500)),
+                            const SizedBox(width: 8),
+                            SizedBox(
+                              width: 46,
+                              child: Text(
+                                '${(e.value * 100 / sum).toStringAsFixed(1)}%',
+                                textAlign: TextAlign.right,
+                                style: TextStyle(
+                                    fontSize: 11, color: Xm.ink3),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(3),
-                    child: LinearProgressIndicator(
-                      value: max == 0 ? 0 : e.value / max,
-                      minHeight: 5,
-                      backgroundColor: const Color(0xFFEDEFED),
-                      valueColor: AlwaysStoppedAnimation<Color>(color),
+                        const SizedBox(height: 6),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(3),
+                          child: LinearProgressIndicator(
+                            value: max == 0 ? 0 : e.value / max,
+                            minHeight: 5,
+                            backgroundColor: const Color(0xFFEDEFED),
+                            valueColor: AlwaysStoppedAnimation<Color>(color),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                  if (_openKey == 'y:$kind:$_year:${e.key}') _detailBody(),
                 ],
               ),
             ),
@@ -609,37 +882,55 @@ class _StatsPageState extends State<StatsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(_catName(e.key),
-                          style: const TextStyle(fontSize: 13)),
-                    ),
-                    Text('¥${formatCents(e.value)}',
-                        style: const TextStyle(
-                            fontSize: 13, fontWeight: FontWeight.w500)),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 44,
-                      child: Text(
-                        '${(e.value * 100 / sum).toStringAsFixed(1)}%',
-                        textAlign: TextAlign.right,
-                        style: TextStyle(
-                            fontSize: 11, color: Xm.ink3),
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => _toggleDetail(
+                    key: 'm:$_kind:${_month.year}-${_month.month}:${e.key}',
+                    categoryId: e.key,
+                    kind: _kind,
+                    from: DateTime(_month.year, _month.month),
+                    to: DateTime(_month.year, _month.month + 1),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(_catName(e.key),
+                                style: const TextStyle(fontSize: 13)),
+                          ),
+                          Text('¥${formatCents(e.value)}',
+                              style: const TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.w500)),
+                          const SizedBox(width: 8),
+                          SizedBox(
+                            width: 44,
+                            child: Text(
+                              '${(e.value * 100 / sum).toStringAsFixed(1)}%',
+                              textAlign: TextAlign.right,
+                              style: TextStyle(
+                                  fontSize: 11, color: Xm.ink3),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(3),
-                  child: LinearProgressIndicator(
-                    value: max == 0 ? 0 : e.value / max,
-                    minHeight: 5,
-                    backgroundColor: Xm.surface2,
-                    valueColor: AlwaysStoppedAnimation<Color>(_green),
+                      const SizedBox(height: 6),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: LinearProgressIndicator(
+                          value: max == 0 ? 0 : e.value / max,
+                          minHeight: 5,
+                          backgroundColor: Xm.surface2,
+                          valueColor: AlwaysStoppedAnimation<Color>(_green),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+                if (_openKey ==
+                    'm:$_kind:${_month.year}-${_month.month}:${e.key}')
+                  _detailBody(),
               ],
             ),
           ),

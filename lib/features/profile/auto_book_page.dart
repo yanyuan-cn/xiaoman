@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/auto_book.dart';
+import '../../core/dates.dart';
 import '../../core/theme.dart';
 import '../../ui/components.dart';
 
@@ -48,6 +49,9 @@ class _AutoBookPageState extends State<AutoBookPage>
     await AutoBook.setEnabled(value);
     if (value && _status != null && !_status!.notificationsEnabled) {
       await AutoBook.requestNotifications();
+    }
+    if (value && _status != null && !_status!.listenerEnabled) {
+      await AutoBook.openListenerSettings();
     }
     await _load();
   }
@@ -97,6 +101,8 @@ class _AutoBookPageState extends State<AutoBookPage>
                     _switchCard(s),
                     const SizedBox(height: 16),
                     _permissionCard(s),
+                    const SizedBox(height: 16),
+                    _eventCard(s),
                     const SizedBox(height: 16),
                     _sourceCard(s),
                     const SizedBox(height: 16),
@@ -221,6 +227,97 @@ class _AutoBookPageState extends State<AutoBookPage>
     );
   }
 
+  String _pkgLabel(String pkg) {
+    for (final AutoSource src in kAutoSources) {
+      if (src.packageName == pkg) return src.label;
+    }
+    return pkg;
+  }
+
+  Widget _eventCard(AutoBookStatus s) {
+    final AutoEvent? e = s.lastEvent;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 8),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Text('最近监听', style: Xm.text(12, FontWeight.w600)),
+              ),
+              InkWell(
+                onTap: _load,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  child: Text(
+                    '刷新',
+                    style: Xm.text(12, FontWeight.w600, color: Xm.brand),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        XmCard(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+          child: e == null
+              ? Text(
+                  '还没有收到候选通知。开启后在微信 / 支付宝支付一次，这里会显示最近收到的通知和处理结果，方便排查没弹窗的原因。',
+                  style: Xm.text(12, FontWeight.w400, color: Xm.ink3,
+                      height: 1.55),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      '${_pkgLabel(e.packageName)} · ${fmtDateTime(e.time)}',
+                      style: Xm.text(12, FontWeight.w600, color: Xm.ink2),
+                    ),
+                    if (e.title.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 6),
+                      Text(e.title, style: Xm.text(12.5, FontWeight.w500)),
+                    ],
+                    if (e.text.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 2),
+                      Text(
+                        e.text,
+                        style: Xm.text(12, FontWeight.w400, color: Xm.ink3,
+                            height: 1.45),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    Row(
+                      children: <Widget>[
+                        Icon(
+                          e.result.startsWith('已识别')
+                              ? Icons.check_circle_outline
+                              : Icons.info_outline,
+                          size: 15,
+                          color: e.result.startsWith('已识别')
+                              ? Xm.brand
+                              : Xm.ink3,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            e.result,
+                            style: Xm.text(12, FontWeight.w500,
+                                color: e.result.startsWith('已识别')
+                                    ? Xm.brand
+                                    : Xm.ink2),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+
   Widget _sourceCard(AutoBookStatus s) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -291,11 +388,11 @@ class _AutoBookPageState extends State<AutoBookPage>
   Widget _helpCard() {
     const List<String> steps = <String>[
       '打开上面的「自动记账」开关。',
-      '点「通知使用权」→ 在系统列表里找到「小满」并允许。小满只读取支付通知的文字。',
+      '打开开关时如果跳到系统页面，点「通知使用权」→ 在列表里找到「小满」并允许。小满只读取支付通知的文字。',
       '点「发送通知」→ 允许小满发通知，识别到支付后才会提醒你确认。',
       '在微信 / 支付宝 / 云闪付等 App 完成支付后，手机会弹出一条「发现一笔支出/收入」提醒。',
       '点这条提醒回到小满，会看到一张确认卡片；点「记一笔」会自动填好金额和商户，确认后保存；点「忽略」不记账。',
-      '如果识别很慢或漏掉：到手机「设置 → 应用设置 → 小满」把省电策略设为「无限制」，并允许「自启动」；部分系统还要在最近任务里锁定小满。',
+      '如果识别很慢或漏掉：先看上面的「最近监听」卡，确认通知有没有被收到、解析结果是什么；再到手机「设置 → 应用设置 → 小满」把省电策略设为「无限制」并允许「自启动」，部分系统还要在最近任务里锁定小满。',
       '小满不会点击任何界面、不会输入，也不会把通知内容上传到网络；识别结果只保存在本机，等你确认后才会写入账本。',
     ];
     return Column(

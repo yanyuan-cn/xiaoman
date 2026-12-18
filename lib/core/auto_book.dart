@@ -67,6 +67,7 @@ class AutoBookStatus {
     required this.dedupSeconds,
     required this.packages,
     required this.pending,
+    this.lastEvent,
   });
 
   final bool enabled;
@@ -75,6 +76,7 @@ class AutoBookStatus {
   final int dedupSeconds;
   final List<String> packages;
   final AutoBillDraft? pending;
+  final AutoEvent? lastEvent;
 
   bool get running => enabled && listenerEnabled;
 
@@ -84,6 +86,7 @@ class AutoBookStatus {
         ? rawPkgs.whereType<String>().toList(growable: false)
         : const <String>[];
     final Object? rawPending = m['pending'];
+    final Object? rawEvent = m['lastEvent'];
     return AutoBookStatus(
       enabled: m['enabled'] == true,
       listenerEnabled: m['listenerEnabled'] == true,
@@ -93,6 +96,38 @@ class AutoBookStatus {
       pending: rawPending is Map
           ? AutoBillDraft.fromMap(rawPending.cast<Object?, Object?>())
           : null,
+      lastEvent: rawEvent is Map
+          ? AutoEvent.fromMap(rawEvent.cast<Object?, Object?>())
+          : null,
+    );
+  }
+}
+
+/// 最近一次收到的候选通知及其处理结果，用于排查「为什么没有弹窗」。
+class AutoEvent {
+  const AutoEvent({
+    required this.packageName,
+    required this.title,
+    required this.text,
+    required this.result,
+    required this.timeMs,
+  });
+
+  final String packageName;
+  final String title;
+  final String text;
+  final String result;
+  final int timeMs;
+
+  DateTime get time => DateTime.fromMillisecondsSinceEpoch(timeMs);
+
+  factory AutoEvent.fromMap(Map<Object?, Object?> m) {
+    return AutoEvent(
+      packageName: (m['packageName'] as String?) ?? '',
+      title: (m['title'] as String?) ?? '',
+      text: (m['text'] as String?) ?? '',
+      result: (m['result'] as String?) ?? '',
+      timeMs: (m['timeMs'] as num?)?.toInt() ?? 0,
     );
   }
 }

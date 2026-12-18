@@ -1,8 +1,8 @@
 {
-  "versionCode": 42,
-  "versionName": "2.12.0",
-  "apkUrl": "https://github.com/yanyuan-cn/xiaoman/releases/download/v2.12.0/app-release.apk",
-  "sha256": "59D29283EF5F5FB74543A2A3075E52DA3DDD17DCE1AAE68EB521D32772103469",
+  "versionCode": 43,
+  "versionName": "2.13.0",
+  "apkUrl": "https://github.com/yanyuan-cn/xiaoman/releases/download/v2.13.0/app-release.apk",
+  "sha256": "130956583C7A6D5940AEA00AA1C9969AAA559901EC289A2D00BC7420A6C54BE2",
   "url": "https://github.com/yanyuan-cn/xiaoman/releases",
-  "notes": "2.12.0：新增自动记账——开启后监听微信/支付宝/云闪付等支付通知，识别到金额与商户先发提醒，点提醒确认后才入账；设置页含总开关、通知使用权、发送通知权限、识别来源多选、去重时间与详细说明。更新弹窗改为底部弹层，版本信息、版本说明、下载进度与线路、立即更新/后台下载/重试/立即安装都在同一个弹层完成。"
+  "notes": "2.13.0：修复自动记账付款后没有弹出确认卡片的问题——应用在前台时每 1.5 秒检查一次待确认账单；设置页新增「最近监听」诊断，开启自动记账若缺少权限会自动跳到通知使用权页；修复通知小图标导致提醒发不出的问题。统计页交互：点击饼图扇区或图例显示分类名称、占比与金额并高亮；月分类榜、年支出/收入分布点击可展开该分类的详细账单；按年柱状图点击月份显示当月支出/收入与占全年比例。"
 }

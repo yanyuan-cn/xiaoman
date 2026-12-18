@@ -1,7 +1,7 @@
 /// 版本信息。改了 pubspec 里的 version，这里也要同步改。
 const String kAppName = '小满';
-const String kAppVersion = '2.12.0';
-const int kAppBuild = 42;
+const String kAppVersion = '2.13.0';
+const int kAppBuild = 43;
 
 /// 更新清单地址。只认这一个地址，不再做多线路切换。
 const String kUpdateManifestUrl =
@@ -14,6 +14,12 @@ const String kReleasePageUrl =
 const String kRepoUrl = 'https://github.com/yanyuan-cn/xiaoman';
 
 const String kChangelog = '''
+2.13.0
+· 修复自动记账「付款后没有弹窗」：回到小满前台时持续检查待确认账单，不再只在启动那一下查；识别提醒通知改用高优先级通道，能正常弹出横幅
+· 自动记账设置页新增「最近监听」诊断卡：显示最近收到的通知内容和识别结果，方便排查漏识别；打开总开关时若缺少通知使用权会自动跳转系统设置
+· 统计页饼图支持点击：点某一分区会在中心显示该板块名称、金额和占比，再点一次取消；图例行也可点选
+· 统计页月分类榜与年「支出/收入分布」列表支持点击展开明细账单；按年柱状图点击某个月份显示该月支出/收入金额及占全年比例
+· 修复记账提醒通知小图标无效导致通知发不出的问题
 2.12.0
 · 新增自动记账：开启后监听微信 / 支付宝 / 云闪付等支付通知，识别到金额与商户会先发一条提醒，点提醒确认后才入账，不会自动乱记
 · 自动记账设置页：总开关、通知使用权状态与跳转、发送通知权限、识别来源多选、去重时间、详细设置说明

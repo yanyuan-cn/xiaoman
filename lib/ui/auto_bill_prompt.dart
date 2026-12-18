@@ -27,25 +27,48 @@ class _AutoBillHostState extends State<AutoBillHost>
   bool _busy = false;
   bool _showing = false;
   Timer? _bootTimer;
+  Timer? _poll;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     // 等开屏和更新检查先完成，避免两个弹层打架。
-    _bootTimer = Timer(const Duration(milliseconds: 2600), _check);
+    _bootTimer = Timer(const Duration(milliseconds: 2600), () {
+      _check();
+      _startPoll();
+    });
   }
 
   @override
   void dispose() {
     _bootTimer?.cancel();
+    _poll?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
+  void _startPoll() {
+    _poll?.cancel();
+    // 支付通知可能在小满已经在前台时才到，只靠 resume 会漏掉；前台时定时看一眼。
+    _poll = Timer.periodic(const Duration(milliseconds: 1500), (_) => _check());
+  }
+
+  void _stopPoll() {
+    _poll?.cancel();
+    _poll = null;
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _check();
+    if (state == AppLifecycleState.resumed) {
+      _check();
+      _startPoll();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached ||
+        state == AppLifecycleState.inactive) {
+      _stopPoll();
+    }
   }
 
   Future<void> _check() async {
