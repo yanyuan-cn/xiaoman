@@ -135,6 +135,23 @@ if ($text -notmatch 'ReminderReceiver') {
     Write-Host 'Reminder receivers installed.' -ForegroundColor Green
 }
 
+# --- Automatic bookkeeping: notification listener service ---
+if ($text -notmatch 'AutoBillListenerService') {
+    $auto = @"
+        <service
+            android:name=".AutoBillListenerService"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+"@
+    $text = $text.Replace('</application>', $auto + '    </application>')
+    Write-Host 'Notification listener service installed.' -ForegroundColor Green
+}
+
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText($manifest, $text, $utf8NoBom)
 

@@ -1,7 +1,7 @@
 /// 版本信息。改了 pubspec 里的 version，这里也要同步改。
 const String kAppName = '小满';
-const String kAppVersion = '2.11.0';
-const int kAppBuild = 41;
+const String kAppVersion = '2.12.0';
+const int kAppBuild = 42;
 
 /// 更新清单地址。只认这一个地址，不再做多线路切换。
 const String kUpdateManifestUrl =
@@ -14,6 +14,10 @@ const String kReleasePageUrl =
 const String kRepoUrl = 'https://github.com/yanyuan-cn/xiaoman';
 
 const String kChangelog = '''
+2.12.0
+· 新增自动记账：开启后监听微信 / 支付宝 / 云闪付等支付通知，识别到金额与商户会先发一条提醒，点提醒确认后才入账，不会自动乱记
+· 自动记账设置页：总开关、通知使用权状态与跳转、发送通知权限、识别来源多选、去重时间、详细设置说明
+· 点开软件自检更新后的弹窗改成底部弹层：版本信息、版本说明、下载进度与线路、稍后 / 立即更新 / 后台下载 / 重试 / 立即安装都在一个弹层里完成
 2.11.0
 · 更新下载重做：APK 按「加速镜像 → GitHub 直连」的顺序依次尝试，连不上/HTTP 错误/校验失败自动换下一条，记住上次成功的线路
 · 下载断线后自动用 Range 续传，同一线路最多续传 2 次；下载进度里显示当前线路

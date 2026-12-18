@@ -1,0 +1,145 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/services.dart';
+
+/// 自动记账识别到的一笔待确认账单（来自原生通知监听）。
+class AutoBillDraft {
+  const AutoBillDraft({
+    required this.type,
+    required this.amountCents,
+    required this.merchant,
+    required this.note,
+    required this.source,
+    required this.packageName,
+    required this.timeMs,
+  });
+
+  final String type; // 'expense' | 'income'
+  final int amountCents;
+  final String merchant;
+  final String note;
+  final String source;
+  final String packageName;
+  final int timeMs;
+
+  DateTime get time => DateTime.fromMillisecondsSinceEpoch(timeMs);
+
+  factory AutoBillDraft.fromMap(Map<Object?, Object?> m) {
+    return AutoBillDraft(
+      type: (m['type'] as String?) ?? 'expense',
+      amountCents: (m['amountCents'] as num?)?.toInt() ?? 0,
+      merchant: (m['merchant'] as String?) ?? '',
+      note: (m['note'] as String?) ?? '',
+      source: (m['source'] as String?) ?? '',
+      packageName: (m['packageName'] as String?) ?? '',
+      timeMs: (m['timeMs'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  bool get isIncome => type == 'income';
+}
+
+/// 一个可监听的支付/银行 App。
+class AutoSource {
+  const AutoSource(this.packageName, this.label);
+
+  final String packageName;
+  final String label;
+}
+
+const List<AutoSource> kAutoSources = <AutoSource>[
+  AutoSource('com.tencent.mm', '微信'),
+  AutoSource('com.eg.android.AlipayGphone', '支付宝'),
+  AutoSource('com.unionpay', '云闪付'),
+  AutoSource('com.icbc', '工商银行'),
+  AutoSource('com.android.bankabc', '农业银行'),
+  AutoSource('cmb.pb', '招商银行'),
+  AutoSource('com.sankuai.meituan', '美团'),
+  AutoSource('cn.gov.pbc.dcep', '数字人民币'),
+];
+
+/// 原生自动记账桥的状态快照。
+class AutoBookStatus {
+  const AutoBookStatus({
+    required this.enabled,
+    required this.listenerEnabled,
+    required this.notificationsEnabled,
+    required this.dedupSeconds,
+    required this.packages,
+    required this.pending,
+  });
+
+  final bool enabled;
+  final bool listenerEnabled;
+  final bool notificationsEnabled;
+  final int dedupSeconds;
+  final List<String> packages;
+  final AutoBillDraft? pending;
+
+  bool get running => enabled && listenerEnabled;
+
+  factory AutoBookStatus.fromMap(Map<Object?, Object?> m) {
+    final Object? rawPkgs = m['packages'];
+    final List<String> pkgs = rawPkgs is List
+        ? rawPkgs.whereType<String>().toList(growable: false)
+        : const <String>[];
+    final Object? rawPending = m['pending'];
+    return AutoBookStatus(
+      enabled: m['enabled'] == true,
+      listenerEnabled: m['listenerEnabled'] == true,
+      notificationsEnabled: m['notificationsEnabled'] == true,
+      dedupSeconds: (m['dedupSeconds'] as num?)?.toInt() ?? 60,
+      packages: pkgs,
+      pending: rawPending is Map
+          ? AutoBillDraft.fromMap(rawPending.cast<Object?, Object?>())
+          : null,
+    );
+  }
+}
+
+/// 自动记账（Android）：原生监听支付通知并解析，这里读状态/改设置/清待确认。
+class AutoBook {
+  AutoBook._();
+
+  static const MethodChannel _ch = MethodChannel('xiaoman/auto');
+
+  static Future<AutoBookStatus?> status() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      final Map<Object?, Object?>? m =
+          await _ch.invokeMethod<Map<Object?, Object?>>('getStatus');
+      if (m == null) return null;
+      return AutoBookStatus.fromMap(m);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<bool> _call(String method, [Map<String, Object?>? args]) async {
+    if (!Platform.isAndroid) return false;
+    try {
+      final bool? ok = await _ch.invokeMethod<bool>(method, args);
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> setEnabled(bool enabled) =>
+      _call('setEnabled', <String, Object?>{'enabled': enabled});
+
+  static Future<bool> setDedup(int seconds) =>
+      _call('setDedup', <String, Object?>{'seconds': seconds});
+
+  static Future<bool> setPackages(List<String> packages) =>
+      _call('setPackages', <String, Object?>{'packages': packages});
+
+  static Future<bool> openListenerSettings() => _call('openListenerSettings');
+
+  static Future<bool> openAppNotificationSettings() =>
+      _call('openAppNotificationSettings');
+
+  static Future<bool> requestNotifications() => _call('requestNotifications');
+
+  static Future<bool> clearPending() => _call('clearPending');
+}

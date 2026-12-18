@@ -1,8 +1,8 @@
 {
-  "versionCode": 41,
-  "versionName": "2.11.0",
-  "apkUrl": "https://github.com/yanyuan-cn/xiaoman/releases/download/v2.11.0/app-release.apk",
-  "sha256": "3F9F8DFD9C32DFFAE03A4A085DFEA15680C5946DF8F34329C625D1AFA8159F66",
+  "versionCode": 42,
+  "versionName": "2.12.0",
+  "apkUrl": "https://github.com/yanyuan-cn/xiaoman/releases/download/v2.12.0/app-release.apk",
+  "sha256": "59D29283EF5F5FB74543A2A3075E52DA3DDD17DCE1AAE68EB521D32772103469",
   "url": "https://github.com/yanyuan-cn/xiaoman/releases",
-  "notes": "2.11.0：更新包下载重做——按「加速镜像 → GitHub 直连」顺序尝试，连不上/HTTP 错误/校验失败自动换下一条，记住上次成功线路；断线后 Range 续传，同一线路最多续传 2 次；下载进度显示当前线路；下载完成按 SHA-256 校验。"
+  "notes": "2.12.0：新增自动记账——开启后监听微信/支付宝/云闪付等支付通知，识别到金额与商户先发提醒，点提醒确认后才入账；设置页含总开关、通知使用权、发送通知权限、识别来源多选、去重时间与详细说明。更新弹窗改为底部弹层，版本信息、版本说明、下载进度与线路、立即更新/后台下载/重试/立即安装都在同一个弹层完成。"
 }

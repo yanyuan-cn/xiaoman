@@ -21,6 +21,8 @@ class RecordPage extends StatefulWidget {
     required this.repo,
     this.initialKind = 'expense',
     this.initialCategoryId,
+    this.initialAmount,
+    this.initialNote,
     this.editing,
   });
 
@@ -29,6 +31,8 @@ class RecordPage extends StatefulWidget {
   final Repo repo;
   final String initialKind;
   final int? initialCategoryId;
+  final String? initialAmount;
+  final String? initialNote;
   final Txn? editing;
 
   @override
@@ -70,6 +74,10 @@ class _RecordPageState extends State<RecordPage> {
   /// 打开面板那一刻的场景，用来判断这次到底改没改
   String? _initScene;
 
+  /// 打开面板时预填的金额/备注，用来判断用户改没改
+  late final String _initAmount = widget.editing == null ? (widget.initialAmount ?? '') : _amount;
+  late final String _initNoteText = widget.editing == null ? (widget.initialNote ?? '') : _note.text;
+
   late bool _inBudget = widget.editing?.inBudget ?? true;
 
   bool get _isEditing => widget.editing != null;
@@ -81,8 +89,8 @@ class _RecordPageState extends State<RecordPage> {
     if (_saved) return false;
     final Txn? e = widget.editing;
     if (e == null) {
-      return _amount.isNotEmpty ||
-          _note.text.trim().isNotEmpty ||
+      return _amount != _initAmount ||
+          _note.text.trim() != _initNoteText.trim() ||
           _recipient.text.trim().isNotEmpty ||
           _transferExternal ||
           _mood != 0 ||
@@ -118,6 +126,9 @@ class _RecordPageState extends State<RecordPage> {
         _transferExternal = true;
         _recipient.text = e.merchant ?? '';
       }
+    } else {
+      _amount = widget.initialAmount ?? '';
+      _note.text = widget.initialNote ?? '';
     }
     _load();
   }
@@ -306,6 +317,10 @@ class _RecordPageState extends State<RecordPage> {
       _categoryAccounts = categoryAccounts;
       _ready = true;
     });
+    final String? prefillNote = isNew ? widget.initialNote : null;
+    if (prefillNote != null && prefillNote.trim().isNotEmpty) {
+      _onNoteChanged(prefillNote);
+    }
   }
 
   TxnCategory? _catById(int id) {

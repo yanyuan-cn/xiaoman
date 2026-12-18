@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_icon.dart';
+import '../../core/auto_book.dart';
 import '../../core/reminder.dart';
 import '../../core/storage.dart';
 import '../../core/theme.dart';
@@ -22,6 +23,7 @@ import '../budget/budget_page.dart';
 import '../categories/categories_page.dart';
 import '../import/import_page.dart';
 import '../recurring/recurring_page.dart';
+import 'auto_book_page.dart';
 import 'payment_defaults_page.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -40,6 +42,7 @@ class _ProfilePageState extends State<ProfilePage> {
   Map<String, int> _stats = const <String, int>{};
   String? _defaultPaymentName;
   int _categoryDefaultCount = 0;
+  String _autoBookSummary = '已关闭';
 
   /// 当前展开着的板块 id（data / look / settings / about）
   final Set<String> _openSections = <String>{};
@@ -400,14 +403,24 @@ class _ProfilePageState extends State<ProfilePage> {
     final int? defId = await widget.repo.defaultPaymentAccount();
     final List<Account> accounts = await widget.repo.accounts();
     final Map<int, int> byCat = await widget.repo.categoryDefaultAccounts();
+    final AutoBookStatus? auto = await AutoBook.status();
     String? defName;
     for (final Account a in accounts) {
       if (a.id == defId) defName = a.displayName;
+    }
+    String autoSummary = '已关闭';
+    if (auto != null) {
+      if (auto.enabled && auto.listenerEnabled) {
+        autoSummary = '运行中';
+      } else if (auto.enabled) {
+        autoSummary = '缺少通知使用权';
+      }
     }
     if (!mounted) return;
     setState(() {
       _defaultPaymentName = defName;
       _categoryDefaultCount = byCat.length;
+      _autoBookSummary = autoSummary;
     });
   }
 
@@ -415,6 +428,15 @@ class _ProfilePageState extends State<ProfilePage> {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (BuildContext _) => PaymentDefaultsPage(repo: widget.repo),
+      ),
+    );
+    await _loadSettings();
+  }
+
+  Future<void> _openAutoBook() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext _) => const AutoBookPage(),
       ),
     );
     await _loadSettings();
@@ -850,7 +872,7 @@ class _ProfilePageState extends State<ProfilePage> {
             id: 'settings',
             icon: Icons.tune_rounded,
             title: '设置',
-            hint: '记账提醒 · 付款账户',
+            hint: '记账提醒 · 付款账户 · 自动记账',
             children: <Widget>[
               _tile(
                 Icons.notifications_active_outlined,
@@ -869,6 +891,12 @@ class _ProfilePageState extends State<ProfilePage> {
                     ? '未指定（按最近使用）'
                     : '${_defaultPaymentName ?? '默认按最近使用'}'
                         '${_categoryDefaultCount > 0 ? ' · $_categoryDefaultCount 个分类已指定' : ''}',
+              ),
+              _tile(
+                Icons.document_scanner_outlined,
+                '自动记账',
+                _openAutoBook,
+                subtitle: _autoBookSummary,
               ),
             ],
           ),

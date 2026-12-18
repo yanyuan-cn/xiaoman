@@ -8,6 +8,7 @@ import 'data/db.dart';
 import 'data/repo.dart';
 import 'features/home/root_page.dart';
 import 'state/data_bus.dart';
+import 'ui/auto_bill_prompt.dart';
 import 'ui/splash.dart';
 import 'ui/update_prompt.dart';
 
@@ -87,7 +88,10 @@ class _XiaomanAppState extends State<XiaomanApp> with WidgetsBindingObserver {
         GlobalCupertinoLocalizations.delegate,
       ],
       theme: Xm.theme(),
-      home: UpdatePromptHost(child: _SplashGate(repo: widget.repo)),
+      home: AutoBillHost(
+        repo: widget.repo,
+        child: UpdatePromptHost(child: _SplashGate(repo: widget.repo)),
+      ),
     );
   }
 }

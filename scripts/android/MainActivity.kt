@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -15,12 +16,14 @@ import io.flutter.plugin.common.MethodChannel
  *  - "xiaoman/icon"      launcher icon switch (two activity-alias entries)
  *  - "xiaoman/reminder"  daily reminder (AlarmManager + NotificationManager)
  *  - "xiaoman/media"     delete a gallery image picked through SAF
+ *  - "xiaoman/auto"      automatic bookkeeping from payment notifications
  */
 class MainActivity : FlutterActivity() {
 
     private val iconChannel = "xiaoman/icon"
     private val reminderChannel = "xiaoman/reminder"
     private val mediaChannel = "xiaoman/media"
+    private val autoChannel = "xiaoman/auto"
     private val reqNotifications = 4201
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -89,6 +92,67 @@ class MainActivity : FlutterActivity() {
                         } else {
                             Gallery.delete(this, uri) { ok -> result.success(ok) }
                         }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, autoChannel)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getStatus" -> {
+                        result.success(
+                            mapOf(
+                                "enabled" to AutoBookPrefs.enabled(this),
+                                "listenerEnabled" to AutoBookPrefs.listenerEnabled(this),
+                                "notificationsEnabled" to AutoBookPrefs.notificationsEnabled(this),
+                                "dedupSeconds" to AutoBookPrefs.dedupSeconds(this),
+                                "packages" to AutoBookPrefs.packages(this),
+                                "pending" to AutoBookPrefs.pending(this)
+                            )
+                        )
+                    }
+                    "setEnabled" -> {
+                        AutoBookPrefs.setEnabled(this, call.argument<Boolean>("enabled") ?: false)
+                        result.success(true)
+                    }
+                    "setDedup" -> {
+                        AutoBookPrefs.setDedupSeconds(this, call.argument<Int>("seconds") ?: 60)
+                        result.success(true)
+                    }
+                    "setPackages" -> {
+                        AutoBookPrefs.setPackages(this, call.argument<List<String>>("packages") ?: emptyList())
+                        result.success(true)
+                    }
+                    "openListenerSettings" -> {
+                        try {
+                            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        } catch (_: Exception) {
+                        }
+                        result.success(true)
+                    }
+                    "openAppNotificationSettings" -> {
+                        try {
+                            val i = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            i.putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                            startActivity(i)
+                        } catch (_: Exception) {
+                            try {
+                                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                            } catch (_: Exception) {
+                            }
+                        }
+                        result.success(true)
+                    }
+                    "requestNotifications" -> {
+                        if (Build.VERSION.SDK_INT >= 33) {
+                            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), reqNotifications)
+                        }
+                        result.success(true)
+                    }
+                    "clearPending" -> {
+                        AutoBookPrefs.clearPending(this)
+                        result.success(true)
                     }
                     else -> result.notImplemented()
                 }
