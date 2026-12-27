@@ -43,6 +43,10 @@ class _AutoBookPageState extends State<AutoBookPage>
       _status = s;
       _loading = false;
     });
+    if (s != null && s.running) {
+      // 通知使用权已授权时顺手拉起后台常驻服务，避免系统回收监听。
+      AutoBook.ensureService();
+    }
   }
 
   Future<void> _toggleEnabled(bool value) async {
@@ -52,7 +56,13 @@ class _AutoBookPageState extends State<AutoBookPage>
     }
     if (value && _status != null && !_status!.listenerEnabled) {
       await AutoBook.openListenerSettings();
+    } else if (value &&
+        _status != null &&
+        _status!.listenerEnabled &&
+        !_status!.overlayAllowed) {
+      await AutoBook.openOverlaySettings();
     }
+    await AutoBook.ensureService();
     await _load();
   }
 
@@ -120,8 +130,10 @@ class _AutoBookPageState extends State<AutoBookPage>
       sub = '已关闭';
     } else if (!s.listenerEnabled) {
       sub = '已开启，但还没给「通知使用权」，暂时不会识别';
+    } else if (!s.overlayAllowed) {
+      sub = '识别中；开启「悬浮窗」后可直接在当前屏幕弹窗确认';
     } else {
-      sub = '运行中：支付通知会自动解析并提醒确认';
+      sub = '运行中：识别到支付后直接在当前屏幕弹出确认卡片';
     }
     return XmCard(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -175,6 +187,17 @@ class _AutoBookPageState extends State<AutoBookPage>
               } else {
                 await AutoBook.openAppNotificationSettings();
               }
+              await _load();
+            },
+          ),
+          const XmDivider(indent: 48),
+          _permissionRow(
+            icon: Icons.picture_in_picture_alt_outlined,
+            title: '显示悬浮窗',
+            subtitle: '识别到支付后直接在当前屏幕弹出记账卡片',
+            ok: s.overlayAllowed,
+            onTap: () async {
+              await AutoBook.openOverlaySettings();
               await _load();
             },
           ),
@@ -389,10 +412,10 @@ class _AutoBookPageState extends State<AutoBookPage>
     const List<String> steps = <String>[
       '打开上面的「自动记账」开关。',
       '打开开关时如果跳到系统页面，点「通知使用权」→ 在列表里找到「小满」并允许。小满只读取支付通知的文字。',
-      '点「发送通知」→ 允许小满发通知，识别到支付后才会提醒你确认。',
-      '在微信 / 支付宝 / 云闪付等 App 完成支付后，手机会弹出一条「发现一笔支出/收入」提醒。',
-      '点这条提醒回到小满，会看到一张确认卡片；点「记一笔」会自动填好金额和商户，确认后保存；点「忽略」不记账。',
-      '如果识别很慢或漏掉：先看上面的「最近监听」卡，确认通知有没有被收到、解析结果是什么；再到手机「设置 → 应用设置 → 小满」把省电策略设为「无限制」并允许「自启动」，部分系统还要在最近任务里锁定小满。',
+      '点「发送通知」→ 允许小满发通知；再点「显示悬浮窗」→ 允许小满显示在其他应用上层，识别到支付后才能直接在当前屏幕弹出卡片。',
+      '在微信 / 支付宝 / 云闪付 / 银行等 App 完成支付后，小满会直接在当前屏幕底部弹出一张确认卡片。',
+      '卡片上点「记一笔」会打开小满记账面板并自动填好金额、商户和来源，确认后保存；点「忽略」不记账。没有悬浮窗权限时会退化成一条通知提醒。',
+      '如果识别很慢或漏掉：先看上面的「最近监听」卡，确认通知有没有被收到、解析结果是什么；再到手机「设置 → 应用设置 → 小满」把省电策略设为「无限制」并允许「自启动」，部分系统还要在最近任务里锁定小满。开启自动记账后小满会显示一条「小满自动记账运行中」的常驻通知，这是为了保持监听在后台存活，不要划掉。',
       '小满不会点击任何界面、不会输入，也不会把通知内容上传到网络；识别结果只保存在本机，等你确认后才会写入账本。',
     ];
     return Column(

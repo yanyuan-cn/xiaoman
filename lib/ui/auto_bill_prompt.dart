@@ -78,6 +78,8 @@ class _AutoBillHostState extends State<AutoBillHost>
       final AutoBookStatus? s = await AutoBook.status();
       final AutoBillDraft? b = s?.pending;
       if (b == null) return;
+      // 原生悬浮卡片已经在当前屏幕上了，别再叠一层 App 内弹层。
+      if (s!.overlayVisible) return;
       // 太久之前的认领卡片会过期，避免弹出几天前的账单。
       if (b.amountCents <= 0 ||
           DateTime.now().difference(b.time).inMinutes > 180) {
@@ -85,6 +87,16 @@ class _AutoBillHostState extends State<AutoBillHost>
         return;
       }
       if (!mounted) return;
+      // 用户点了悬浮卡片的「记一笔」：直接打开预填好的记账面板。
+      if (s.directRecord) {
+        await AutoBook.clearDirectRecord();
+        _showing = true;
+        final bool? saved = await _openRecord(b);
+        if (!mounted) return;
+        await AutoBook.clearPending();
+        if (saved == true) DataBus.instance.bump();
+        return;
+      }
       _showing = true;
       final bool? record = await showXmExpandSheet<bool>(
         context: context,
@@ -95,22 +107,26 @@ class _AutoBillHostState extends State<AutoBillHost>
       await AutoBook.clearPending();
       if (!mounted) return;
       if (record == true) {
-        final bool? saved = await showXmExpandSheet<bool>(
-          context: context,
-          heightFactor: RecordPage.heightFactor,
-          builder: (BuildContext _) => RecordPage(
-            repo: widget.repo,
-            initialKind: b.isIncome ? 'income' : 'expense',
-            initialAmount: formatCentsPlain(b.amountCents),
-            initialNote: b.note.isNotEmpty ? b.note : b.source,
-          ),
-        );
+        final bool? saved = await _openRecord(b);
         if (saved == true) DataBus.instance.bump();
       }
     } finally {
       _showing = false;
       _busy = false;
     }
+  }
+
+  Future<bool?> _openRecord(AutoBillDraft b) {
+    return showXmExpandSheet<bool>(
+      context: context,
+      heightFactor: RecordPage.heightFactor,
+      builder: (BuildContext _) => RecordPage(
+        repo: widget.repo,
+        initialKind: b.isIncome ? 'income' : 'expense',
+        initialAmount: formatCentsPlain(b.amountCents),
+        initialNote: b.note.isNotEmpty ? b.note : b.source,
+      ),
+    );
   }
 
   @override

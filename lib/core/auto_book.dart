@@ -53,8 +53,24 @@ const List<AutoSource> kAutoSources = <AutoSource>[
   AutoSource('com.unionpay', '云闪付'),
   AutoSource('com.icbc', '工商银行'),
   AutoSource('com.android.bankabc', '农业银行'),
+  AutoSource('com.chinamworld.main', '建设银行'),
+  AutoSource('com.chinamworld.bocmbci', '中国银行'),
+  AutoSource('com.bankcomm.Bankcomm', '交通银行'),
   AutoSource('cmb.pb', '招商银行'),
+  AutoSource('com.cmbchina.ccd.pluto.cmbActivity', '掌上生活'),
+  AutoSource('com.yitong.mbank.psbc', '邮储银行'),
+  AutoSource('com.citiccard.mobilebank', '中信银行'),
+  AutoSource('com.cmbc.cc.mbank', '民生银行'),
+  AutoSource('com.cebbank.mobile.cemb', '光大银行'),
+  AutoSource('com.pingan.paces.ccms', '平安银行'),
+  AutoSource('com.spdbccc.app', '浦发银行'),
+  AutoSource('com.cgbchina.xpt', '广发银行'),
   AutoSource('com.sankuai.meituan', '美团'),
+  AutoSource('com.jingdong.app.mall', '京东'),
+  AutoSource('com.jd.jrapp', '京东金融'),
+  AutoSource('com.xunmeng.pinduoduo', '拼多多'),
+  AutoSource('com.taobao.taobao', '淘宝'),
+  AutoSource('com.ss.android.ugc.aweme', '抖音'),
   AutoSource('cn.gov.pbc.dcep', '数字人民币'),
 ];
 
@@ -68,6 +84,9 @@ class AutoBookStatus {
     required this.packages,
     required this.pending,
     this.lastEvent,
+    this.overlayAllowed = false,
+    this.overlayVisible = false,
+    this.directRecord = false,
   });
 
   final bool enabled;
@@ -77,6 +96,9 @@ class AutoBookStatus {
   final List<String> packages;
   final AutoBillDraft? pending;
   final AutoEvent? lastEvent;
+  final bool overlayAllowed;
+  final bool overlayVisible;
+  final bool directRecord;
 
   bool get running => enabled && listenerEnabled;
 
@@ -99,6 +121,9 @@ class AutoBookStatus {
       lastEvent: rawEvent is Map
           ? AutoEvent.fromMap(rawEvent.cast<Object?, Object?>())
           : null,
+      overlayAllowed: m['overlayAllowed'] == true,
+      overlayVisible: m['overlayVisible'] == true,
+      directRecord: m['directRecord'] == true,
     );
   }
 }
@@ -177,4 +202,12 @@ class AutoBook {
   static Future<bool> requestNotifications() => _call('requestNotifications');
 
   static Future<bool> clearPending() => _call('clearPending');
+
+  static Future<bool> openOverlaySettings() => _call('openOverlaySettings');
+
+  static Future<bool> ensureService() => _call('ensureService');
+
+  static Future<bool> clearDirectRecord() => _call('clearDirectRecord');
+
+  static Future<bool> dismissOverlay() => _call('dismissOverlay');
 }

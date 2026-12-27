@@ -186,5 +186,8 @@ class ReminderReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (Reminder.isEnabled(context)) Reminder.scheduleNext(context)
+        if (AutoBookPrefs.enabled(context) && AutoBookPrefs.listenerEnabled(context)) {
+            AutoBookService.start(context)
+        }
     }
 }

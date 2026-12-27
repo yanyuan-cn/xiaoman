@@ -1,8 +1,8 @@
 {
-  "versionCode": 45,
-  "versionName": "2.14.1",
-  "apkUrl": "https://github.com/yanyuan-cn/xiaoman/releases/download/v2.14.1/app-release.apk",
-  "sha256": "FC2E51C37850D1F75993675E22E014B7C40E8A66B1F84BA352617C6447637106",
+  "versionCode": 46,
+  "versionName": "2.15.0",
+  "apkUrl": "https://github.com/yanyuan-cn/xiaoman/releases/download/v2.15.0/app-release.apk",
+  "sha256": "29B915D7FADD8DF94930D6FA37977E6965ED777E23BC8D296C877729B30641D0",
   "url": "https://github.com/yanyuan-cn/xiaoman/releases",
-  "notes": "2.14.1：修复云端同步在部分网络下超时的问题——自动清理粘贴令牌时带进来的引号/逗号；快照改为 gzip 压缩上传（体积大幅减小）；443 端口连不上时自动尝试 Cloudflare 备用 HTTPS 端口并记住可用线路。"
+  "notes": "2.15.0：自动记账重做——支付通知识别后直接在当前界面弹记账卡片（需「显示在其他应用上层」权限），监听改为前台服务常驻并支持开机自启；解析支持多笔、订单号和更多商户/金额写法，默认来源扩展；待确认改队列，去重更可靠。"
 }

@@ -103,7 +103,10 @@ if ($text -notmatch 'activity-alias') {
 $extraPerms = @(
     'android.permission.POST_NOTIFICATIONS',
     'android.permission.SCHEDULE_EXACT_ALARM',
-    'android.permission.RECEIVE_BOOT_COMPLETED'
+    'android.permission.RECEIVE_BOOT_COMPLETED',
+    'android.permission.SYSTEM_ALERT_WINDOW',
+    'android.permission.FOREGROUND_SERVICE',
+    'android.permission.FOREGROUND_SERVICE_SPECIAL_USE'
 )
 foreach ($p in $extraPerms) {
     if ($text -notmatch [regex]::Escape($p)) {
@@ -150,6 +153,22 @@ if ($text -notmatch 'AutoBillListenerService') {
 "@
     $text = $text.Replace('</application>', $auto + '    </application>')
     Write-Host 'Notification listener service installed.' -ForegroundColor Green
+}
+
+if ($text -notmatch 'AutoBookService') {
+    $autoSvc = @"
+        <service
+            android:name=".AutoBookService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Automatic bookkeeping notification listener" />
+        </service>
+
+"@
+    $text = $text.Replace('</application>', $autoSvc + '    </application>')
+    Write-Host 'Auto bookkeeping foreground service installed.' -ForegroundColor Green
 }
 
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)

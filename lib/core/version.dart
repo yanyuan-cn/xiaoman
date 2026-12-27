@@ -1,7 +1,7 @@
 /// 版本信息。改了 pubspec 里的 version，这里也要同步改。
 const String kAppName = '小满';
-const String kAppVersion = '2.14.1';
-const int kAppBuild = 45;
+const String kAppVersion = '2.15.0';
+const int kAppBuild = 46;
 
 /// 更新清单地址。只认这一个地址，不再做多线路切换。
 const String kUpdateManifestUrl =
@@ -14,6 +14,11 @@ const String kReleasePageUrl =
 const String kRepoUrl = 'https://github.com/yanyuan-cn/xiaoman';
 
 const String kChangelog = '''
+2.15.0
+· 自动记账重做：识别到支付通知后直接在当前的界面弹出记账卡片（需要「显示在其他应用上层」权限），点「记一笔」直接带入金额和商户；没有悬浮窗权限时退回通知提醒
+· 通知监听改为前台服务常驻并支持开机自启，新增监听状态与「最近监听」诊断，排查漏识别更直观
+· 解析增强：支持一条通知里多笔账、订单号、更多金额/商户写法；去掉促销词误伤；默认来源增加几大银行，可在设置里勾选更多平台
+· 待确认账单改为队列，连续多笔不会互相覆盖；去重窗口内重复通知只提醒一次
 2.14.1
 · 修复云端同步超时：令牌会自动去掉复制时带进来的引号/逗号，快照改为 gzip 压缩上传
 · 443 端口连不上时自动尝试 Cloudflare 备用 HTTPS 端口（8443/2096/2053/2083/2087），并记住可用线路

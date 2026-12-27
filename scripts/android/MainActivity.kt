@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
@@ -81,6 +82,10 @@ class MainActivity : FlutterActivity() {
 
         // 开机/更新后把闹钟补上（应用被打开时也补一次，双保险）
         Reminder.scheduleNext(this)
+        // 自动记账开启时，顺手把后台常驻服务拉起来（若已有通知使用权）
+        if (AutoBookPrefs.enabled(this) && AutoBookPrefs.listenerEnabled(this)) {
+            AutoBookService.start(this)
+        }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, mediaChannel)
             .setMethodCallHandler { call, result ->
@@ -109,12 +114,23 @@ class MainActivity : FlutterActivity() {
                                 "dedupSeconds" to AutoBookPrefs.dedupSeconds(this),
                                 "packages" to AutoBookPrefs.packages(this),
                                 "pending" to AutoBookPrefs.pending(this),
-                                "lastEvent" to AutoBookPrefs.lastEvent(this)
+                                "lastEvent" to AutoBookPrefs.lastEvent(this),
+                                "overlayAllowed" to Settings.canDrawOverlays(this),
+                                "overlayVisible" to AutoBillOverlay.isShowing(),
+                                "directRecord" to AutoBookPrefs.directRecord(this)
                             )
                         )
                     }
                     "setEnabled" -> {
-                        AutoBookPrefs.setEnabled(this, call.argument<Boolean>("enabled") ?: false)
+                        val on = call.argument<Boolean>("enabled") ?: false
+                        AutoBookPrefs.setEnabled(this, on)
+                        if (on) {
+                            AutoBookService.start(this)
+                        } else {
+                            AutoBookService.stop(this)
+                            AutoBillOverlay.dismiss(this)
+                            AutoBookPrefs.clearAllPending(this)
+                        }
                         result.success(true)
                     }
                     "setDedup" -> {
@@ -153,6 +169,33 @@ class MainActivity : FlutterActivity() {
                     }
                     "clearPending" -> {
                         AutoBookPrefs.clearPending(this)
+                        result.success(true)
+                    }
+                    "openOverlaySettings" -> {
+                        try {
+                            if (Build.VERSION.SDK_INT >= 23) {
+                                val i = Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:$packageName")
+                                )
+                                startActivity(i)
+                            }
+                        } catch (_: Exception) {
+                        }
+                        result.success(true)
+                    }
+                    "ensureService" -> {
+                        if (AutoBookPrefs.enabled(this) && AutoBookPrefs.listenerEnabled(this)) {
+                            AutoBookService.start(this)
+                        }
+                        result.success(true)
+                    }
+                    "clearDirectRecord" -> {
+                        AutoBookPrefs.setDirectRecord(this, false)
+                        result.success(true)
+                    }
+                    "dismissOverlay" -> {
+                        AutoBillOverlay.dismiss(this)
                         result.success(true)
                     }
                     else -> result.notImplemented()
