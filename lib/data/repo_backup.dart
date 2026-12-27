@@ -19,6 +19,9 @@ const List<String> kBackupTables = <String>[
 
 const int kBackupFormatFull = 2;
 
+/// 云端同步的令牌和地址只属于当前手机，不进备份文件，恢复时也不覆盖。
+const String kCloudSyncSettingPrefix = 'cloud_sync_';
+
 /// 一次恢复要做的事：每张表要写哪些行。已经按 [kBackupTables] 排好序、
 /// 并且只保留了目标库里真实存在的列。
 class BackupPlan {
@@ -83,6 +86,11 @@ BackupPlan planBackupRestore(
     if (cols.isEmpty) continue;
     final List<Map<String, Object?>> clean = <Map<String, Object?>>[];
     for (final Map<String, Object?> row in rows) {
+      if (t == 'settings' &&
+          ((row['key'] as String?) ?? '')
+              .startsWith(kCloudSyncSettingPrefix)) {
+        continue;
+      }
       final Map<String, Object?> kept = <String, Object?>{
         for (final MapEntry<String, Object?> e in row.entries)
           if (cols.contains(e.key)) e.key: e.value,
@@ -178,6 +186,16 @@ extension RepoBackup on Repo {
     final Map<String, Object?> data = <String, Object?>{'schema': kDbVersion};
     for (final String t in kBackupTables) {
       data[t] = await db.query(t);
+    }
+    final Object? settings = data['settings'];
+    if (settings is List) {
+      data['settings'] = <Object?>[
+        for (final Object? row in settings)
+          if (row is! Map ||
+              !((row['key'] as String?) ?? '')
+                  .startsWith(kCloudSyncSettingPrefix))
+            row,
+      ];
     }
     return data;
   }

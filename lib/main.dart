@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/display.dart';
+import 'core/cloud_sync.dart';
 import 'core/theme.dart';
 import 'core/theme_mode.dart';
 import 'data/db.dart';
@@ -22,6 +23,7 @@ Future<void> main() async {
   } catch (_) {
     // 定期扣款失败不影响启动。
   }
+  await CloudSyncManager.instance.attach(repo);
   await applyHighRefreshRate();
   runApp(XiaomanApp(repo: repo));
 }
@@ -41,23 +43,33 @@ class _XiaomanAppState extends State<XiaomanApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     ThemeController.instance.addListener(_onThemeChanged);
+    DataBus.instance.addListener(_onDataChanged);
+    CloudSyncManager.instance.onDataChanged();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // 回到前台时刷新一次数据，避免跨天（比如凌晨记账）后首页还是昨天的
     if (state == AppLifecycleState.resumed) DataBus.instance.bump();
+    if (state == AppLifecycleState.resumed) {
+      CloudSyncManager.instance.onDataChanged();
+    }
   }
 
   @override
   void dispose() {
     ThemeController.instance.removeListener(_onThemeChanged);
+    DataBus.instance.removeListener(_onDataChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   void _onThemeChanged() {
     if (mounted) setState(() {});
+  }
+
+  void _onDataChanged() {
+    CloudSyncManager.instance.onDataChanged();
   }
 
   @override

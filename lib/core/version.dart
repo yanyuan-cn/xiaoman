@@ -1,7 +1,7 @@
 /// 版本信息。改了 pubspec 里的 version，这里也要同步改。
 const String kAppName = '小满';
-const String kAppVersion = '2.13.0';
-const int kAppBuild = 43;
+const String kAppVersion = '2.14.0';
+const int kAppBuild = 44;
 
 /// 更新清单地址。只认这一个地址，不再做多线路切换。
 const String kUpdateManifestUrl =
@@ -14,6 +14,10 @@ const String kReleasePageUrl =
 const String kRepoUrl = 'https://github.com/yanyuan-cn/xiaoman';
 
 const String kChangelog = '''
+2.14.0
+· 新增「云端同步」：我的 → 设置 → 云端同步，填好地址和两把令牌后，每次记账/改账会把一份只读快照上传到自己的 Cloudflare Worker（xm.shijian.bond）
+· Muse 可以通过只读 HTTP 接口查询账本：概览、分类占比、月度趋势、流水筛选、资产、预算、计划等，接口说明在 /openapi.json
+· 手机只上传、云端只读；同步令牌与读取令牌分开，令牌只存在手机本机，不会写进 JSON 备份
 2.13.0
 · 修复自动记账「付款后没有弹窗」：回到小满前台时持续检查待确认账单，不再只在启动那一下查；识别提醒通知改用高优先级通道，能正常弹出横幅
 · 自动记账设置页新增「最近监听」诊断卡：显示最近收到的通知内容和识别结果，方便排查漏识别；打开总开关时若缺少通知使用权会自动跳转系统设置

@@ -7,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_icon.dart';
 import '../../core/auto_book.dart';
+import '../../core/cloud_sync.dart';
+import '../../core/dates.dart';
 import '../../core/reminder.dart';
 import '../../core/storage.dart';
 import '../../core/theme.dart';
@@ -24,6 +26,7 @@ import '../categories/categories_page.dart';
 import '../import/import_page.dart';
 import '../recurring/recurring_page.dart';
 import 'auto_book_page.dart';
+import 'cloud_sync_page.dart';
 import 'payment_defaults_page.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -43,6 +46,7 @@ class _ProfilePageState extends State<ProfilePage> {
   String? _defaultPaymentName;
   int _categoryDefaultCount = 0;
   String _autoBookSummary = '已关闭';
+  String _syncSummary = '已关闭';
 
   /// 当前展开着的板块 id（data / look / settings / about）
   final Set<String> _openSections = <String>{};
@@ -226,6 +230,7 @@ class _ProfilePageState extends State<ProfilePage> {
     _loadIcon();
     _loadReminder();
     UpdateManager.instance.addListener(_onUpdateChanged);
+    CloudSyncManager.instance.addListener(_onUpdateChanged);
   }
 
   String _iconId = AppIcon.d1;
@@ -233,6 +238,7 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   void dispose() {
     UpdateManager.instance.removeListener(_onUpdateChanged);
+    CloudSyncManager.instance.removeListener(_onUpdateChanged);
     super.dispose();
   }
 
@@ -404,6 +410,8 @@ class _ProfilePageState extends State<ProfilePage> {
     final List<Account> accounts = await widget.repo.accounts();
     final Map<int, int> byCat = await widget.repo.categoryDefaultAccounts();
     final AutoBookStatus? auto = await AutoBook.status();
+    final bool syncEnabled = CloudSyncManager.instance.enabled;
+    final DateTime? syncAt = CloudSyncManager.instance.lastSyncAt;
     String? defName;
     for (final Account a in accounts) {
       if (a.id == defId) defName = a.displayName;
@@ -416,11 +424,22 @@ class _ProfilePageState extends State<ProfilePage> {
         autoSummary = '缺少通知使用权';
       }
     }
+    String syncSummary = '已关闭';
+    if (syncEnabled) {
+      if (!CloudSyncManager.instance.configured) {
+        syncSummary = '已开启 · 待填写令牌';
+      } else if (syncAt == null) {
+        syncSummary = '已开启 · 还未同步';
+      } else {
+        syncSummary = '已开启 · 上次 ${fmtDateTime(syncAt)}';
+      }
+    }
     if (!mounted) return;
     setState(() {
       _defaultPaymentName = defName;
       _categoryDefaultCount = byCat.length;
       _autoBookSummary = autoSummary;
+      _syncSummary = syncSummary;
     });
   }
 
@@ -437,6 +456,15 @@ class _ProfilePageState extends State<ProfilePage> {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (BuildContext _) => const AutoBookPage(),
+      ),
+    );
+    await _loadSettings();
+  }
+
+  Future<void> _openCloudSync() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext _) => CloudSyncPage(repo: widget.repo),
       ),
     );
     await _loadSettings();
@@ -872,7 +900,7 @@ class _ProfilePageState extends State<ProfilePage> {
             id: 'settings',
             icon: Icons.tune_rounded,
             title: '设置',
-            hint: '记账提醒 · 付款账户 · 自动记账',
+            hint: '记账提醒 · 付款账户 · 自动记账 · 云端同步',
             children: <Widget>[
               _tile(
                 Icons.notifications_active_outlined,
@@ -897,6 +925,12 @@ class _ProfilePageState extends State<ProfilePage> {
                 '自动记账',
                 _openAutoBook,
                 subtitle: _autoBookSummary,
+              ),
+              _tile(
+                Icons.cloud_upload_outlined,
+                '云端同步',
+                _openCloudSync,
+                subtitle: _syncSummary,
               ),
             ],
           ),

@@ -1,8 +1,8 @@
 {
-  "versionCode": 43,
-  "versionName": "2.13.0",
-  "apkUrl": "https://github.com/yanyuan-cn/xiaoman/releases/download/v2.13.0/app-release.apk",
-  "sha256": "130956583C7A6D5940AEA00AA1C9969AAA559901EC289A2D00BC7420A6C54BE2",
+  "versionCode": 44,
+  "versionName": "2.14.0",
+  "apkUrl": "https://github.com/yanyuan-cn/xiaoman/releases/download/v2.14.0/app-release.apk",
+  "sha256": "DA5B84BC2B23BCE900D6D6CD26DFBB6C7CBFF87DF728F2424E743E637E201295",
   "url": "https://github.com/yanyuan-cn/xiaoman/releases",
-  "notes": "2.13.0：修复自动记账付款后没有弹出确认卡片的问题——应用在前台时每 1.5 秒检查一次待确认账单；设置页新增「最近监听」诊断，开启自动记账若缺少权限会自动跳到通知使用权页；修复通知小图标导致提醒发不出的问题。统计页交互：点击饼图扇区或图例显示分类名称、占比与金额并高亮；月分类榜、年支出/收入分布点击可展开该分类的详细账单；按年柱状图点击月份显示当月支出/收入与占全年比例。"
+  "notes": "2.14.0：新增「云端同步」——我的 → 设置 → 云端同步，填好地址和两把令牌后，每次记账/改账会把只读快照上传到自己的 Cloudflare Worker（xm.shijian.bond）；Muse 可通过只读 HTTP 接口查询概览、分类占比、月度趋势、流水、资产、预算、计划等，接口说明见 /openapi.json。手机只上传、云端只读；同步令牌与读取令牌分开，令牌仅存本机，不会写进 JSON 备份。"
 }

@@ -229,4 +229,32 @@ void main() {
     expect(t.indexOf('accounts'), lessThan(t.indexOf('txns')));
     expect(t.indexOf('categories'), lessThan(t.indexOf('txns')));
   });
+
+  test('云端同步令牌不进备份、也不会被恢复覆盖', () {
+    final Map<String, Object?> data = <String, Object?>{
+      'schema': 7,
+      'accounts': <Map<String, Object?>>[
+        <String, Object?>{'id': 1, 'name': '支付宝', 'type': '电子钱包'},
+      ],
+      'settings': <Map<String, Object?>>[
+        <String, Object?>{'key': 'cloud_sync_token', 'value': 'sync-secret'},
+        <String, Object?>{'key': 'cloud_sync_read_token', 'value': 'read-secret'},
+        <String, Object?>{'key': 'theme_mode', 'value': 'dark'},
+      ],
+    };
+    final Map<String, Set<String>> columns = <String, Set<String>>{
+      'accounts': <String>{'id', 'name', 'type'},
+      'settings': <String>{'key', 'value'},
+    };
+
+    // 备份里即便手工塞了令牌，恢复时也会被挡掉。
+    final BackupPlan plan = planBackupRestore(
+      data,
+      columns: columns,
+      currentSchema: 7,
+    );
+    final List<Map<String, Object?>> settings = plan.tables['settings']!;
+    expect(settings.map((Map<String, Object?> r) => r['key']),
+        <String>['theme_mode']);
+  });
 }
