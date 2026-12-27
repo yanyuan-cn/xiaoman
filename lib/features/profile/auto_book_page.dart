@@ -43,10 +43,6 @@ class _AutoBookPageState extends State<AutoBookPage>
       _status = s;
       _loading = false;
     });
-    if (s != null && s.running) {
-      // 通知使用权已授权时顺手拉起后台常驻服务，避免系统回收监听。
-      AutoBook.ensureService();
-    }
   }
 
   Future<void> _toggleEnabled(bool value) async {
@@ -54,15 +50,14 @@ class _AutoBookPageState extends State<AutoBookPage>
     if (value && _status != null && !_status!.notificationsEnabled) {
       await AutoBook.requestNotifications();
     }
-    if (value && _status != null && !_status!.listenerEnabled) {
-      await AutoBook.openListenerSettings();
+    if (value && _status != null && !_status!.accessibilityEnabled) {
+      await AutoBook.openAccessibilitySettings();
     } else if (value &&
         _status != null &&
-        _status!.listenerEnabled &&
+        _status!.accessibilityEnabled &&
         !_status!.overlayAllowed) {
       await AutoBook.openOverlaySettings();
     }
-    await AutoBook.ensureService();
     await _load();
   }
 
@@ -128,8 +123,8 @@ class _AutoBookPageState extends State<AutoBookPage>
     final String sub;
     if (!s.enabled) {
       sub = '已关闭';
-    } else if (!s.listenerEnabled) {
-      sub = '已开启，但还没给「通知使用权」，暂时不会识别';
+    } else if (!s.accessibilityEnabled) {
+      sub = '已开启，但还没给「无障碍服务」权限，暂时不会识别';
     } else if (!s.overlayAllowed) {
       sub = '识别中；开启「悬浮窗」后可直接在当前屏幕弹窗确认';
     } else {
@@ -167,19 +162,19 @@ class _AutoBookPageState extends State<AutoBookPage>
       child: Column(
         children: <Widget>[
           _permissionRow(
-            icon: Icons.notifications_active_outlined,
-            title: '通知使用权',
-            subtitle: '读取微信/支付宝等 App 的支付通知文字',
-            ok: s.listenerEnabled,
+            icon: Icons.accessibility_new_rounded,
+            title: '无障碍服务',
+            subtitle: '读取微信 / 支付宝支付结果页面的文字',
+            ok: s.accessibilityEnabled,
             onTap: () async {
-              await AutoBook.openListenerSettings();
+              await AutoBook.openAccessibilitySettings();
             },
           ),
           const XmDivider(indent: 48),
           _permissionRow(
             icon: Icons.notification_add_outlined,
             title: '发送通知',
-            subtitle: '识别到支付后提醒你确认记账',
+            subtitle: '没有悬浮窗时，用通知提醒你确认记账',
             ok: s.notificationsEnabled,
             onTap: () async {
               if (!s.notificationsEnabled) {
@@ -267,7 +262,7 @@ class _AutoBookPageState extends State<AutoBookPage>
           child: Row(
             children: <Widget>[
               Expanded(
-                child: Text('最近监听', style: Xm.text(12, FontWeight.w600)),
+                child: Text('最近识别', style: Xm.text(12, FontWeight.w600)),
               ),
               InkWell(
                 onTap: _load,
@@ -287,7 +282,7 @@ class _AutoBookPageState extends State<AutoBookPage>
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
           child: e == null
               ? Text(
-                  '还没有收到候选通知。开启后在微信 / 支付宝支付一次，这里会显示最近收到的通知和处理结果，方便排查没弹窗的原因。',
+                  '还没有识别到支付。开启后在微信 / 支付宝支付一次，这里会显示最近读到的页面文字和处理结果，方便排查没弹窗的原因。',
                   style: Xm.text(12, FontWeight.w400, color: Xm.ink3,
                       height: 1.55),
                 )
@@ -383,7 +378,7 @@ class _AutoBookPageState extends State<AutoBookPage>
       children: <Widget>[
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 8),
-          child: Text('重复通知间隔', style: Xm.text(12, FontWeight.w600)),
+          child: Text('重复识别间隔', style: Xm.text(12, FontWeight.w600)),
         ),
         XmCard(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
@@ -398,7 +393,7 @@ class _AutoBookPageState extends State<AutoBookPage>
               ),
               const SizedBox(height: 8),
               Text(
-                '同一条支付通知被重复投递时，这个时间内只记一次。',
+                '同一条支付被重复读到（例如支付成功页刷新）时，这个时间内只记一次。',
                 style: Xm.text(11.5, FontWeight.w400, color: Xm.ink3),
               ),
             ],
@@ -411,12 +406,12 @@ class _AutoBookPageState extends State<AutoBookPage>
   Widget _helpCard() {
     const List<String> steps = <String>[
       '打开上面的「自动记账」开关。',
-      '打开开关时如果跳到系统页面，点「通知使用权」→ 在列表里找到「小满」并允许。小满只读取支付通知的文字。',
-      '点「发送通知」→ 允许小满发通知；再点「显示悬浮窗」→ 允许小满显示在其他应用上层，识别到支付后才能直接在当前屏幕弹出卡片。',
-      '在微信 / 支付宝 / 云闪付 / 银行等 App 完成支付后，小满会直接在当前屏幕底部弹出一张确认卡片。',
-      '卡片上点「记一笔」会打开小满记账面板并自动填好金额、商户和来源，确认后保存；点「忽略」不记账。没有悬浮窗权限时会退化成一条通知提醒。',
-      '如果识别很慢或漏掉：先看上面的「最近监听」卡，确认通知有没有被收到、解析结果是什么；再到手机「设置 → 应用设置 → 小满」把省电策略设为「无限制」并允许「自启动」，部分系统还要在最近任务里锁定小满。开启自动记账后小满会显示一条「小满自动记账运行中」的常驻通知，这是为了保持监听在后台存活，不要划掉。',
-      '小满不会点击任何界面、不会输入，也不会把通知内容上传到网络；识别结果只保存在本机，等你确认后才会写入账本。',
+      '第一次打开开关会跳到「无障碍」设置页，在「已下载的服务 / 已安装的服务」里找到「小满自动记账」并打开。只勾选微信和支付宝，小满只看支付结果页面的文字。',
+      '点「发送通知」→ 允许小满发通知；再点「显示悬浮窗」→ 允许小满显示在其他应用上层，这样识别到支付后才能直接在当前屏幕弹出确认卡片。',
+      '在微信 / 支付宝完成支付、看到「支付成功」页面后，小满会在当前屏幕底部弹出一张半屏确认卡片：显示金额、商户和来源。',
+      '卡片上点「记一笔」会打开小满记账面板并自动填好金额、商户和来源，确认后保存；点「忽略」不记账。卡片挡到页面时，按住顶部横条往下拖（或点横条）会收成一条小胶囊，点小胶囊可以再展开。没有悬浮窗权限时会退化成一条通知提醒。',
+      '识别不了怎么办：先看上面的「最近识别」卡，确认页面文字有没有被读到、解析结果是什么；再到手机「设置 → 应用设置 → 小满」把省电策略设为「无限制」并允许「自启动」，部分系统还要在最近任务里锁定小满。',
+      '小满不会点击任何界面、不会输入任何内容，也不会把页面文字上传到网络；识别结果只保存在本机，等你确认后才会写入账本。',
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -418,10 +418,10 @@ class _ProfilePageState extends State<ProfilePage> {
     }
     String autoSummary = '已关闭';
     if (auto != null) {
-      if (auto.enabled && auto.listenerEnabled) {
+      if (auto.enabled && auto.accessibilityEnabled) {
         autoSummary = '运行中';
       } else if (auto.enabled) {
-        autoSummary = '缺少通知使用权';
+        autoSummary = '缺少无障碍权限';
       }
     }
     String syncSummary = '已关闭';

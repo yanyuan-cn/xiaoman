@@ -82,10 +82,6 @@ class MainActivity : FlutterActivity() {
 
         // 开机/更新后把闹钟补上（应用被打开时也补一次，双保险）
         Reminder.scheduleNext(this)
-        // 自动记账开启时，顺手把后台常驻服务拉起来（若已有通知使用权）
-        if (AutoBookPrefs.enabled(this) && AutoBookPrefs.listenerEnabled(this)) {
-            AutoBookService.start(this)
-        }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, mediaChannel)
             .setMethodCallHandler { call, result ->
@@ -109,7 +105,7 @@ class MainActivity : FlutterActivity() {
                         result.success(
                             mapOf(
                                 "enabled" to AutoBookPrefs.enabled(this),
-                                "listenerEnabled" to AutoBookPrefs.listenerEnabled(this),
+                                "accessibilityEnabled" to AutoBookPrefs.accessibilityEnabled(this),
                                 "notificationsEnabled" to AutoBookPrefs.notificationsEnabled(this),
                                 "dedupSeconds" to AutoBookPrefs.dedupSeconds(this),
                                 "packages" to AutoBookPrefs.packages(this),
@@ -124,10 +120,7 @@ class MainActivity : FlutterActivity() {
                     "setEnabled" -> {
                         val on = call.argument<Boolean>("enabled") ?: false
                         AutoBookPrefs.setEnabled(this, on)
-                        if (on) {
-                            AutoBookService.start(this)
-                        } else {
-                            AutoBookService.stop(this)
+                        if (!on) {
                             AutoBillOverlay.dismiss(this)
                             AutoBookPrefs.clearAllPending(this)
                         }
@@ -141,9 +134,9 @@ class MainActivity : FlutterActivity() {
                         AutoBookPrefs.setPackages(this, call.argument<List<String>>("packages") ?: emptyList())
                         result.success(true)
                     }
-                    "openListenerSettings" -> {
+                    "openAccessibilitySettings" -> {
                         try {
-                            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                         } catch (_: Exception) {
                         }
                         result.success(true)
@@ -181,12 +174,6 @@ class MainActivity : FlutterActivity() {
                                 startActivity(i)
                             }
                         } catch (_: Exception) {
-                        }
-                        result.success(true)
-                    }
-                    "ensureService" -> {
-                        if (AutoBookPrefs.enabled(this) && AutoBookPrefs.listenerEnabled(this)) {
-                            AutoBookService.start(this)
                         }
                         result.success(true)
                     }

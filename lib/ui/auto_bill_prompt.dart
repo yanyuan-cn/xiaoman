@@ -122,7 +122,9 @@ class _AutoBillHostState extends State<AutoBillHost>
       heightFactor: RecordPage.heightFactor,
       builder: (BuildContext _) => RecordPage(
         repo: widget.repo,
-        initialKind: b.isIncome ? 'income' : 'expense',
+        initialKind: b.isIncome
+            ? 'income'
+            : (b.isTransfer ? 'transfer' : 'expense'),
         initialAmount: formatCentsPlain(b.amountCents),
         initialNote: b.note.isNotEmpty ? b.note : b.source,
       ),
@@ -141,8 +143,9 @@ class _AutoBillSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool income = bill.isIncome;
+    final bool transfer = bill.isTransfer;
     final String source =
-        bill.source.isNotEmpty ? bill.source : '通知';
+        bill.source.isNotEmpty ? bill.source : '识别';
     final String merchant =
         bill.merchant.isNotEmpty ? bill.merchant : '未识别商户';
     return SafeArea(
@@ -154,7 +157,7 @@ class _AutoBillSheet extends StatelessWidget {
           children: <Widget>[
             XmSheetHeader(
               title: '自动记账',
-              subtitle: '识别到一笔${income ? '收入' : '支出'}，确认后才会记账',
+              subtitle: '识别到一笔${transfer ? '转账' : (income ? '收入' : '支出')}，确认后才会记账',
               onClose: () => Navigator.of(context).pop(false),
             ),
             const SizedBox(height: 18),
@@ -163,7 +166,9 @@ class _AutoBillSheet extends StatelessWidget {
               children: <Widget>[
                 XmColorBlock(
                   source.isNotEmpty ? source.substring(0, 1) : '记',
-                  color: income ? Xm.income : Xm.expense,
+                  color: transfer
+                      ? Xm.gold
+                      : (income ? Xm.income : Xm.expense),
                   size: 44,
                 ),
                 const SizedBox(width: 12),
@@ -171,7 +176,7 @@ class _AutoBillSheet extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Text(income ? '收入' : '支出',
+                      Text(transfer ? '转账' : (income ? '收入' : '支出'),
                           style: Xm.text(12, FontWeight.w500, color: Xm.ink3)),
                       const SizedBox(height: 2),
                       Text(
@@ -180,7 +185,9 @@ class _AutoBillSheet extends StatelessWidget {
                           32,
                           FontWeight.w700,
                           spacing: -0.6,
-                          color: income ? Xm.income : Xm.expense,
+                          color: transfer
+                              ? Xm.gold
+                              : (income ? Xm.income : Xm.expense),
                         ),
                       ),
                     ],

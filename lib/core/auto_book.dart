@@ -2,7 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart';
 
-/// 自动记账识别到的一笔待确认账单（来自原生通知监听）。
+/// 自动记账识别到的一笔待确认账单（来自原生无障碍/通知识别）。
 class AutoBillDraft {
   const AutoBillDraft({
     required this.type,
@@ -14,7 +14,7 @@ class AutoBillDraft {
     required this.timeMs,
   });
 
-  final String type; // 'expense' | 'income'
+  final String type; // 'expense' | 'income' | 'transfer'
   final int amountCents;
   final String merchant;
   final String note;
@@ -37,6 +37,8 @@ class AutoBillDraft {
   }
 
   bool get isIncome => type == 'income';
+
+  bool get isTransfer => type == 'transfer';
 }
 
 /// 一个可监听的支付/银行 App。
@@ -78,7 +80,7 @@ const List<AutoSource> kAutoSources = <AutoSource>[
 class AutoBookStatus {
   const AutoBookStatus({
     required this.enabled,
-    required this.listenerEnabled,
+    required this.accessibilityEnabled,
     required this.notificationsEnabled,
     required this.dedupSeconds,
     required this.packages,
@@ -90,7 +92,7 @@ class AutoBookStatus {
   });
 
   final bool enabled;
-  final bool listenerEnabled;
+  final bool accessibilityEnabled;
   final bool notificationsEnabled;
   final int dedupSeconds;
   final List<String> packages;
@@ -100,7 +102,7 @@ class AutoBookStatus {
   final bool overlayVisible;
   final bool directRecord;
 
-  bool get running => enabled && listenerEnabled;
+  bool get running => enabled && accessibilityEnabled;
 
   factory AutoBookStatus.fromMap(Map<Object?, Object?> m) {
     final Object? rawPkgs = m['packages'];
@@ -111,7 +113,7 @@ class AutoBookStatus {
     final Object? rawEvent = m['lastEvent'];
     return AutoBookStatus(
       enabled: m['enabled'] == true,
-      listenerEnabled: m['listenerEnabled'] == true,
+      accessibilityEnabled: m['accessibilityEnabled'] == true,
       notificationsEnabled: m['notificationsEnabled'] == true,
       dedupSeconds: (m['dedupSeconds'] as num?)?.toInt() ?? 60,
       packages: pkgs,
@@ -194,7 +196,8 @@ class AutoBook {
   static Future<bool> setPackages(List<String> packages) =>
       _call('setPackages', <String, Object?>{'packages': packages});
 
-  static Future<bool> openListenerSettings() => _call('openListenerSettings');
+  static Future<bool> openAccessibilitySettings() =>
+      _call('openAccessibilitySettings');
 
   static Future<bool> openAppNotificationSettings() =>
       _call('openAppNotificationSettings');
@@ -204,8 +207,6 @@ class AutoBook {
   static Future<bool> clearPending() => _call('clearPending');
 
   static Future<bool> openOverlaySettings() => _call('openOverlaySettings');
-
-  static Future<bool> ensureService() => _call('ensureService');
 
   static Future<bool> clearDirectRecord() => _call('clearDirectRecord');
 

@@ -8,9 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
-import android.service.notification.NotificationListenerService
-import android.service.notification.StatusBarNotification
-import android.content.ComponentName
 import org.json.JSONObject
 import org.json.JSONArray
 
@@ -19,7 +16,7 @@ object AutoBookPrefs {
     private const val PREFS = "xiaoman_auto"
     private const val PENDING_PREFS = "xiaoman_auto_pending"
     const val LEGACY_DEFAULT_PACKAGES = "com.tencent.mm,com.eg.android.AlipayGphone,com.unionpay"
-    const val DEFAULT_PACKAGES = "com.tencent.mm,com.eg.android.AlipayGphone,com.unionpay,com.icbc,com.android.bankabc,com.chinamworld.main,com.chinamworld.bocmbci,com.bankcomm.Bankcomm,cmb.pb"
+    const val DEFAULT_PACKAGES = "com.tencent.mm,com.eg.android.AlipayGphone"
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private fun pendingPrefs(ctx: Context) = ctx.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
@@ -47,10 +44,12 @@ object AutoBookPrefs {
         prefs(ctx).edit().putString("packages", clean.joinToString(",")).apply()
     }
 
-    fun listenerEnabled(ctx: Context): Boolean {
-        val flat = Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners") ?: return false
-        val pkg = ctx.packageName
-        return flat.split(':').any { it.contains(pkg) }
+    /** 系统「无障碍 → 已下载的服务」里是否开启了「小满自动记账」。 */
+    fun accessibilityEnabled(ctx: Context): Boolean {
+        val flat = Settings.Secure.getString(
+            ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        return flat.split(':').any { it.contains("AutoBookAccessibilityService") }
     }
 
     fun notificationsEnabled(ctx: Context): Boolean {
@@ -164,7 +163,7 @@ object AutoBookPrefs {
         prefs(ctx).edit().putBoolean("direct_record", value).apply()
     }
 
-    /** 最近一次收到的候选通知，用于设置页排查「为什么没反应」。 */
+    /** 最近一次识别到的内容与结果，用于设置页排查「为什么没反应」。 */
     fun lastEvent(ctx: Context): Map<String, Any>? {
         val raw = prefs(ctx).getString("last_event", null) ?: return null
         return try {
@@ -203,6 +202,7 @@ data class ParsedBill(
     val orderNo: String = ""
 )
 
+/** 金额/商户/单号的纯文本提取，供无障碍页面解析与通知解析共用。 */
 object PaymentParser {
     private const val MAX_CENTS = 100_000_000L
     private val BLACKLIST = listOf(
@@ -218,15 +218,11 @@ object PaymentParser {
         Regex("(?i)RMB\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)"),
         Regex("(?i)CNY\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)")
     )
-    private val EXPENSE_WORDS = listOf(
-        "支付成功", "已支付", "付款成功", "已付款", "消费", "支出", "扣款", "已扣款",
-        "转出", "自动扣款", "成功付款", "交易成功", "支出金额", "付款金额", "付款",
-        "消费金额", "已消费", "免密支付", "支出人民币"
+    private val TXN_HINTS = listOf(
+        "消费", "支付", "付款", "支出", "收入", "收款", "转账", "转入", "转出", "退款",
+        "到账", "扣款", "金额", "存入"
     )
-    private val INCOME_WORDS = listOf(
-        "收入", "收款成功", "已收款", "收款到账", "到账", "转入", "存入", "退款成功",
-        "已退款", "收到转账", "入账", "收款", "代发工资", "工资收入", "转入金额"
-    )
+    private val BALANCE_HINTS = listOf("余额", "可用额度", "信用额度", "积分", "手续费", "服务费")
     private val MERCHANT_PATTERNS = listOf(
         Regex("(?:商户全称|商户名称|商家|商户|收款方|收款人|交易对方|对方户名|对方账户|对方|付款给|转账给|支付给)\\s*[:：]?\\s*([^\\s,，。;；:：]{1,24})"),
         Regex("(?:向|给)\\s*([^\\s,，。;；]{1,20}?)\\s*(?:付款|转账|支付)"),
@@ -240,11 +236,6 @@ object PaymentParser {
         "广发银行", "掌上生活", "美团", "京东", "京东金融", "拼多多", "淘宝", "抖音",
         "数字人民币", "微信", "支付宝通知", "服务通知", "交易通知", "账单"
     )
-    private val TXN_HINTS = listOf(
-        "消费", "支付", "付款", "支出", "收入", "收款", "转账", "转入", "转出", "退款",
-        "到账", "扣款", "金额", "存入"
-    )
-    private val BALANCE_HINTS = listOf("余额", "可用额度", "信用额度", "积分", "手续费", "服务费")
     private val ORDER_PATTERNS = listOf(
         Regex("(?:订单号|交易单号|交易号|流水号|凭证号|业务流水号|单号)\\s*[:：]?\\s*([A-Za-z0-9_\\-]{6,40})")
     )
@@ -281,86 +272,17 @@ object PaymentParser {
     /** Supported packages, in the order shown in settings. */
     fun supportedPackages(): List<String> = SOURCE_LABELS.keys.toList()
 
-    fun parse(
-        pkg: String,
-        title: String,
-        text: String,
-        bigText: String,
-        subText: String
-    ): ParsedBill? = parseAll(pkg, title, text, bigText, subText, emptyList()).firstOrNull()
+    /** 在整段文字里找金额（分）。 */
+    fun amount(text: String): Long? = findAmount(text)
 
-    /**
-     * Parse one notification. Folded notifications (e.g. 微信支付) may carry
-     * several transactions in EXTRA_TEXT_LINES; each line is parsed on its own
-     * before falling back to the combined text.
-     */
-    fun parseAll(
-        pkg: String,
-        title: String,
-        text: String,
-        bigText: String,
-        subText: String,
-        lines: List<String>
-    ): List<ParsedBill> {
-        val cleanLines = lines.map { it.trim() }.filter { it.length >= 4 }.distinct()
-        if (cleanLines.size > 1) {
-            val out = LinkedHashMap<String, ParsedBill>()
-            for (line in cleanLines) {
-                val b = parseCandidate(pkg, line, title) ?: continue
-                val k = if (b.orderNo.isNotEmpty()) b.orderNo else b.type + "|" + b.amountCents + "|" + b.merchant
-                out.putIfAbsent(k, b)
-            }
-            if (out.isNotEmpty()) return out.values.toList()
-        }
-        val combined = (listOf(title, text, bigText, subText) + cleanLines)
-            .filter { it.isNotBlank() }
-            .joinToString(" ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-        if (combined.length < 4) return emptyList()
-        val bill = parseCandidate(pkg, combined, title) ?: return emptyList()
-        return listOf(bill)
-    }
+    /** 在整段文字里找商户名；找不到时退回标题，再退回空串。 */
+    fun merchant(combined: String, title: String, source: String): String =
+        findMerchant(combined, title, source)
 
-    private fun parseCandidate(pkg: String, raw: String, titleFallback: String): ParsedBill? {
-        val text = raw.replace(Regex("\\s+"), " ").trim()
-        if (text.length < 4) return null
-        if (BLACKLIST.any { text.contains(it) }) return null
-        val source = sourceLabel(pkg)
-        // Remove app labels before looking for income/expense words: "微信支付" itself
-        // contains "支付", which must not turn an income notice into an expense.
-        val body = text
-            .replace("微信支付", " ")
-            .replace("支付宝", " ")
-            .replace("云闪付", " ")
+    /** 在整段文字里找订单/交易单号。 */
+    fun orderNo(text: String): String = findOrderNo(text)
 
-        val type: String
-        if (body.contains("退款") || body.contains("收款成功") || body.contains("已收款") ||
-            body.contains("到账") || body.contains("收到转账") || body.contains("已退款")
-        ) {
-            type = "income"
-        } else if (EXPENSE_WORDS.any { body.contains(it) }) {
-            type = "expense"
-        } else if (INCOME_WORDS.any { body.contains(it) }) {
-            type = "income"
-        } else {
-            return null
-        }
-
-        val amount = findAmount(body) ?: return null
-        val merchant = findMerchant(text, titleFallback, source)
-        val orderNo = findOrderNo(text)
-        val note = if (merchant.isBlank() || merchant == source) source else merchant
-        return ParsedBill(
-            type = type,
-            amountCents = amount,
-            merchant = merchant.ifBlank { "未识别商户" },
-            note = note,
-            source = source,
-            packageName = pkg,
-            orderNo = orderNo
-        )
-    }
+    fun isBlacklisted(text: String): Boolean = BLACKLIST.any { text.contains(it) }
 
     private fun findAmount(text: String): Long? {
         val clauses = text.split(Regex("[，,。;；\\n]"))
@@ -411,6 +333,56 @@ object PaymentParser {
     }
 }
 
+/**
+ * 无障碍页面/通知文字解析：识别微信、支付宝的支付结果。
+ *
+ * 微信在前台付款时往往不发通知（旧版通知监听方案漏单的根因），
+ * 所以主通道是读「支付成功」页面上的文字；通知事件作为双保险。
+ */
+object ScreenParser {
+    private val SUCCESS_WORDS = listOf(
+        "支付成功", "付款成功", "交易成功", "转账成功", "已转账", "收款成功",
+        "已收款", "退款成功", "已退款", "已支付", "支付完成", "付款完成",
+        "已收下", "已到账", "收款到账"
+    )
+    private val FAIL_WORDS = listOf(
+        "支付失败", "付款失败", "交易失败", "未支付", "待支付", "已取消",
+        "已撤销", "已关闭", "已过期", "验证码", "余额不足"
+    )
+    private val INCOME_HINTS = listOf(
+        "收款成功", "已收款", "退款成功", "已退款", "已收下", "已到账", "收款到账", "到账"
+    )
+    private val TRANSFER_HINTS = listOf("转账成功", "已转账", "转账给", "转账金额")
+    private val NOTIF_EXPENSE_HINTS = listOf("微信支付", "支付宝", "付款", "消费", "支付", "扣款")
+
+    /**
+     * 解析一屏文字。fromNotification=true 表示来自通知栏事件（文字少，
+     * 没有「支付成功」也允许按「微信支付 ¥xx」样式识别）；否则必须出现成功词。
+     */
+    fun parse(pkg: String, texts: List<String>, fromNotification: Boolean): ParsedBill? {
+        val joined = texts.filter { it.isNotBlank() }.distinct().joinToString("\n")
+        if (joined.length < 4) return null
+        if (FAIL_WORDS.any { joined.contains(it) }) return null
+        val hasSuccess = SUCCESS_WORDS.any { joined.contains(it) }
+        if (!hasSuccess) {
+            if (!fromNotification) return null
+            if (!NOTIF_EXPENSE_HINTS.any { joined.contains(it) }) return null
+        }
+        if (PaymentParser.isBlacklisted(joined)) return null
+        val source = PaymentParser.sourceLabel(pkg)
+        val type = when {
+            INCOME_HINTS.any { joined.contains(it) } -> "income"
+            TRANSFER_HINTS.any { joined.contains(it) } -> "transfer"
+            else -> "expense"
+        }
+        val amount = PaymentParser.amount(joined) ?: return null
+        val merchant = PaymentParser.merchant(joined, "", source).ifBlank { "未识别商户" }
+        val orderNo = PaymentParser.orderNo(joined)
+        val note = if (merchant == "未识别商户") source else merchant
+        return ParsedBill(type, amount, merchant, note, source, pkg, orderNo)
+    }
+}
+
 /** Posts the "found a bill" notification that opens the app's confirm sheet. */
 object AutoBillNotifier {
     private const val CHANNEL = "xiaoman_auto_v2"
@@ -420,12 +392,11 @@ object AutoBillNotifier {
     private fun ensureChannel(ctx: Context) {
         if (Build.VERSION.SDK_INT < 26) return
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        // 旧通道是普通优先级，不会弹横幅；删掉换成高优先级。
         nm.deleteNotificationChannel(LEGACY_CHANNEL)
         val existing = nm.getNotificationChannel(CHANNEL)
         if (existing != null && existing.importance >= NotificationManager.IMPORTANCE_HIGH) return
         val ch = NotificationChannel(CHANNEL, "自动记账提醒", NotificationManager.IMPORTANCE_HIGH)
-        ch.description = "识别到支付通知后提醒确认记账"
+        ch.description = "识别到支付后提醒确认记账"
         ch.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         nm.createNotificationChannel(ch)
     }
@@ -440,7 +411,11 @@ object AutoBillNotifier {
         val flags = if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE else PendingIntent.FLAG_UPDATE_CURRENT
         val pi = PendingIntent.getActivity(ctx, 4502, intent, flags)
         val yuan = String.format("%.2f", bill.amountCents / 100.0)
-        val kind = if (bill.type == "income") "收入" else "支出"
+        val kind = when (bill.type) {
+            "income" -> "收入"
+            "transfer" -> "转账"
+            else -> "支出"
+        }
         val title = "发现一笔$kind ¥$yuan"
         val body = if (bill.merchant.isBlank() || bill.merchant == "未识别商户") {
             "${bill.source} · 点击确认记账"
@@ -468,98 +443,6 @@ object AutoBillNotifier {
             nm.notify(NOTIFY_ID, n.build())
         } catch (_: SecurityException) {
             // Notifications are not allowed; the bill is still stored as pending.
-        }
-    }
-}
-
-/** Listens for payment notifications and turns them into pending draft bills. */
-class AutoBillListenerService : NotificationListenerService() {
-
-    override fun onListenerConnected() {
-        super.onListenerConnected()
-        try {
-            AutoBookPrefs.setLastEvent(applicationContext, "", "", "", "通知使用权已连接")
-        } catch (_: Exception) {
-        }
-    }
-
-    override fun onListenerDisconnected() {
-        super.onListenerDisconnected()
-        // Some ROMs drop the binding when the app is recycled; ask the system to rebuild it.
-        try {
-            requestRebind(ComponentName(this, AutoBillListenerService::class.java))
-        } catch (_: Exception) {
-        }
-        try {
-            AutoBookPrefs.setLastEvent(applicationContext, "", "", "", "通知使用权断开，已请求重连")
-        } catch (_: Exception) {
-        }
-    }
-
-    override fun onNotificationPosted(sbn: StatusBarNotification) {
-        try {
-            val ctx = applicationContext
-            val pkg = sbn.packageName ?: return
-            if (pkg == ctx.packageName) return
-            if (!AutoBookPrefs.packages(ctx).contains(pkg)) return
-            val n = sbn.notification ?: return
-            val extras = n.extras ?: return
-            val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
-            val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
-            val big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString() ?: ""
-            val sub = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString() ?: ""
-            val lines = mutableListOf<String>()
-            val rawLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
-            if (rawLines != null) {
-                for (l in rawLines) {
-                    val s = l?.toString() ?: continue
-                    if (s.isNotBlank()) lines.add(s)
-                }
-            }
-            if (big.contains('\n')) lines.addAll(big.split('\n'))
-            val preview = (listOf(title, big.ifBlank { text }) + lines)
-                .filter { it.isNotBlank() }
-                .joinToString(" ")
-            if (preview.isBlank()) return
-            // 大多数聊天通知跟钱无关，先做个便宜的关键词预筛，避免每次通知都写盘。
-            val moneyHint = Regex("[¥￥$]|元|人民币|RMB|CNY|支付|付款|消费|扣款|到账|收款|退款|转账|支出|收入")
-            if (!moneyHint.containsMatchIn(preview)) return
-            if (!AutoBookPrefs.enabled(ctx)) {
-                AutoBookPrefs.setLastEvent(ctx, pkg, title, preview, "跳过：自动记账未开启")
-                return
-            }
-            val bills = PaymentParser.parseAll(pkg, title, text, big, sub, lines)
-            if (bills.isEmpty()) {
-                AutoBookPrefs.setLastEvent(ctx, pkg, title, preview, "未识别为账单")
-                return
-            }
-            val added = mutableListOf<ParsedBill>()
-            for (bill in bills) {
-                val dedupKey = if (bill.orderNo.isNotEmpty()) {
-                    pkg + "|" + bill.orderNo
-                } else {
-                    pkg + "|" + bill.type + "|" + bill.amountCents + "|" + bill.merchant
-                }
-                if (AutoBookPrefs.allowDedup(ctx, dedupKey)) added.add(bill)
-            }
-            if (added.isEmpty()) {
-                AutoBookPrefs.setLastEvent(ctx, pkg, title, preview, "重复通知已合并")
-                return
-            }
-            for (bill in added) AutoBookPrefs.putPending(ctx, bill)
-            val first = added.first()
-            val kind = if (first.type == "income") "收入" else "支出"
-            val yuan = String.format("%.2f", first.amountCents / 100.0)
-            val more = if (added.size > 1) " 等${added.size}笔" else ""
-            AutoBookPrefs.setLastEvent(ctx, pkg, title, preview,
-                "已识别：$kind ¥$yuan · ${first.merchant}$more")
-            if (Settings.canDrawOverlays(ctx) && AutoBillOverlay.show(ctx)) {
-                // Directly shown over the current screen; skip the extra notification.
-            } else {
-                AutoBillNotifier.notify(ctx, first)
-            }
-        } catch (_: Exception) {
-            // Never let a malformed notification crash the listener.
         }
     }
 }

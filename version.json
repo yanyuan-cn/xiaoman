@@ -1,8 +1,8 @@
 {
-  "versionCode": 46,
-  "versionName": "2.15.0",
-  "apkUrl": "https://github.com/yanyuan-cn/xiaoman/releases/download/v2.15.0/app-release.apk",
-  "sha256": "29B915D7FADD8DF94930D6FA37977E6965ED777E23BC8D296C877729B30641D0",
+  "versionCode": 47,
+  "versionName": "2.16.0",
+  "apkUrl": "https://github.com/yanyuan-cn/xiaoman/releases/download/v2.16.0/app-release.apk",
+  "sha256": "B162486C97D9A2EA9139D82016F87B71AAEDFE3B51D72A3B4F89BBBF386C1B75",
   "url": "https://github.com/yanyuan-cn/xiaoman/releases",
-  "notes": "2.15.0：自动记账重做——支付通知识别后直接在当前界面弹记账卡片（需「显示在其他应用上层」权限），监听改为前台服务常驻并支持开机自启；解析支持多笔、订单号和更多商户/金额写法，默认来源扩展；待确认改队列，去重更可靠。"
+  "notes": "2.16.0：自动记账彻底重做——改为无障碍识别微信/支付宝「支付成功」页面（前台付款不弹通知也能识别），识别到支付后直接在当前界面弹出可收起的小满半屏卡片；支付失败/待支付不再误报；转账单独识别；设置页重写（无障碍引导、来源、去重间隔、排查说明）。"
 }

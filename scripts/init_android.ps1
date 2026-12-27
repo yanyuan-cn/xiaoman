@@ -104,9 +104,7 @@ $extraPerms = @(
     'android.permission.POST_NOTIFICATIONS',
     'android.permission.SCHEDULE_EXACT_ALARM',
     'android.permission.RECEIVE_BOOT_COMPLETED',
-    'android.permission.SYSTEM_ALERT_WINDOW',
-    'android.permission.FOREGROUND_SERVICE',
-    'android.permission.FOREGROUND_SERVICE_SPECIAL_USE'
+    'android.permission.SYSTEM_ALERT_WINDOW'
 )
 foreach ($p in $extraPerms) {
     if ($text -notmatch [regex]::Escape($p)) {
@@ -138,37 +136,31 @@ if ($text -notmatch 'ReminderReceiver') {
     Write-Host 'Reminder receivers installed.' -ForegroundColor Green
 }
 
-# --- Automatic bookkeeping: notification listener service ---
-if ($text -notmatch 'AutoBillListenerService') {
-    $auto = @"
-        <service
-            android:name=".AutoBillListenerService"
-            android:exported="true"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
+# --- Automatic bookkeeping: accessibility service (reads payment result screens) ---
+# Legacy notification-listener / foreground-service declarations get removed here.
+$text = [regex]::Replace($text, '(?s)\s*<service\s+android:name="\.AutoBillListenerService"[^>]*>.*?</service>', "`r`n")
+$text = [regex]::Replace($text, '(?s)\s*<service\s+android:name="\.AutoBookService"[^>]*>.*?</service>', "`r`n")
+$text = $text.Replace('    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />' + "`r`n", '')
+$text = $text.Replace('    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />' + "`r`n", '')
 
-"@
-    $text = $text.Replace('</application>', $auto + '    </application>')
-    Write-Host 'Notification listener service installed.' -ForegroundColor Green
-}
-
-if ($text -notmatch 'AutoBookService') {
-    $autoSvc = @"
+if ($text -notmatch 'AutoBookAccessibilityService') {
+    $acc = @"
         <service
-            android:name=".AutoBookService"
+            android:name=".AutoBookAccessibilityService"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Automatic bookkeeping notification listener" />
+            android:label="@string/auto_book_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/auto_book_accessibility" />
         </service>
 
 "@
-    $text = $text.Replace('</application>', $autoSvc + '    </application>')
-    Write-Host 'Auto bookkeeping foreground service installed.' -ForegroundColor Green
+    $text = $text.Replace('</application>', $acc + '    </application>')
+    Write-Host 'Accessibility service installed.' -ForegroundColor Green
 }
 
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -181,6 +173,11 @@ $kotlinDst = Join-Path $root 'android\app\src\main\kotlin\com\xiaoman\xiaoman'
 if (Test-Path $kotlinSrc) {
     New-Item -ItemType Directory -Force -Path $kotlinDst | Out-Null
     Copy-Item (Join-Path $kotlinSrc '*.kt') $kotlinDst -Force
+    $stale = Join-Path $kotlinDst 'AutoBookService.kt'
+    if (Test-Path $stale) {
+        Remove-Item $stale -Force
+        Write-Host 'Stale AutoBookService.kt removed.' -ForegroundColor Yellow
+    }
     Write-Host ("Kotlin sources installed: " + (Get-ChildItem $kotlinDst -Filter *.kt).Count) -ForegroundColor Green
 }
 
@@ -194,6 +191,34 @@ if (Test-Path $resSrc) {
         Copy-Item (Join-Path $_.FullName '*') $target -Force -Recurse
     }
     Write-Host 'App icon updated.' -ForegroundColor Green
+}
+
+# --- Automatic bookkeeping resources: accessibility config + strings ---
+$accResSrc = Join-Path $root 'scripts\android\res'
+if (Test-Path $accResSrc) {
+    $xmlSrc = Join-Path $accResSrc 'xml'
+    if (Test-Path $xmlSrc) {
+        $xmlDst = Join-Path $resDst 'xml'
+        New-Item -ItemType Directory -Force -Path $xmlDst | Out-Null
+        Copy-Item (Join-Path $xmlSrc '*') $xmlDst -Force
+    }
+    $strSrc = Join-Path $accResSrc 'values\strings.xml'
+    if (Test-Path $strSrc) {
+        $strDst = Join-Path $resDst 'values\strings.xml'
+        $add = [System.IO.File]::ReadAllText($strSrc)
+        $add = [regex]::Replace($add, '<\?xml[^>]*\?>', '')
+        $add = $add.Replace('<resources>', '').Replace('</resources>', '')
+        if (Test-Path $strDst) {
+            $cur = [System.IO.File]::ReadAllText($strDst)
+            if ($cur -notmatch 'auto_book_name') {
+                $merged = $cur.Replace('</resources>', $add + '</resources>')
+                [System.IO.File]::WriteAllText($strDst, $merged, $utf8NoBom)
+            }
+        } else {
+            [System.IO.File]::WriteAllText($strDst, '<resources>' + $add + '</resources>', $utf8NoBom)
+        }
+    }
+    Write-Host 'Accessibility resources installed.' -ForegroundColor Green
 }
 
 Write-Host ''

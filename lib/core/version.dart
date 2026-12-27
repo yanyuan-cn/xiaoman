@@ -1,7 +1,7 @@
 /// 版本信息。改了 pubspec 里的 version，这里也要同步改。
 const String kAppName = '小满';
-const String kAppVersion = '2.15.0';
-const int kAppBuild = 46;
+const String kAppVersion = '2.16.0';
+const int kAppBuild = 47;
 
 /// 更新清单地址。只认这一个地址，不再做多线路切换。
 const String kUpdateManifestUrl =
@@ -14,6 +14,11 @@ const String kReleasePageUrl =
 const String kRepoUrl = 'https://github.com/yanyuan-cn/xiaoman';
 
 const String kChangelog = '''
+2.16.0
+· 自动记账彻底重做：改成读微信 / 支付宝「支付成功」页面的无障碍识别（前台付款不弹通知也能认到），通知识别作为兜底
+· 识别到支付后直接在当前屏幕弹出半屏确认卡片：显示金额、商户、来源，点「记一笔」自动带入；卡片挡页面时按住顶部横条往下拖可收成小胶囊，点一下再展开
+· 设置页重写：无障碍服务权限引导、微信 / 支付宝来源、重复识别间隔、识别失败的排查说明
+· 识别更准：支付失败 / 待支付 / 余额不足等页面不会再误报；转账单独识别成「转账」类型
 2.15.0
 · 自动记账重做：识别到支付通知后直接在当前的界面弹出记账卡片（需要「显示在其他应用上层」权限），点「记一笔」直接带入金额和商户；没有悬浮窗权限时退回通知提醒
 · 通知监听改为前台服务常驻并支持开机自启，新增监听状态与「最近监听」诊断，排查漏识别更直观
