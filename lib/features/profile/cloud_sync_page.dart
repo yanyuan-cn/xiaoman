@@ -64,6 +64,11 @@ class _CloudSyncPageState extends State<CloudSyncPage> {
       syncToken: _sync.text,
       readToken: _read.text,
     );
+    // 回写清理后的值，避免粘贴带进来的引号/逗号留在输入框里。
+    if (!mounted) return;
+    if (_sync.text != _manager.syncToken) _sync.text = _manager.syncToken;
+    if (_read.text != _manager.readToken) _read.text = _manager.readToken;
+    if (_url.text != _manager.baseUrl) _url.text = _manager.baseUrl;
   }
 
   Future<void> _setEnabled(bool v) async {

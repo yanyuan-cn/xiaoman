@@ -1,7 +1,7 @@
 /// 版本信息。改了 pubspec 里的 version，这里也要同步改。
 const String kAppName = '小满';
-const String kAppVersion = '2.14.0';
-const int kAppBuild = 44;
+const String kAppVersion = '2.14.1';
+const int kAppBuild = 45;
 
 /// 更新清单地址。只认这一个地址，不再做多线路切换。
 const String kUpdateManifestUrl =
@@ -14,6 +14,9 @@ const String kReleasePageUrl =
 const String kRepoUrl = 'https://github.com/yanyuan-cn/xiaoman';
 
 const String kChangelog = '''
+2.14.1
+· 修复云端同步超时：令牌会自动去掉复制时带进来的引号/逗号，快照改为 gzip 压缩上传
+· 443 端口连不上时自动尝试 Cloudflare 备用 HTTPS 端口（8443/2096/2053/2083/2087），并记住可用线路
 2.14.0
 · 新增「云端同步」：我的 → 设置 → 云端同步，填好地址和两把令牌后，每次记账/改账会把一份只读快照上传到自己的 Cloudflare Worker（xm.shijian.bond）
 · Muse 可以通过只读 HTTP 接口查询账本：概览、分类占比、月度趋势、流水筛选、资产、预算、计划等，接口说明在 /openapi.json

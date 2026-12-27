@@ -1,8 +1,8 @@
 {
-  "versionCode": 44,
-  "versionName": "2.14.0",
-  "apkUrl": "https://github.com/yanyuan-cn/xiaoman/releases/download/v2.14.0/app-release.apk",
-  "sha256": "DA5B84BC2B23BCE900D6D6CD26DFBB6C7CBFF87DF728F2424E743E637E201295",
+  "versionCode": 45,
+  "versionName": "2.14.1",
+  "apkUrl": "https://github.com/yanyuan-cn/xiaoman/releases/download/v2.14.1/app-release.apk",
+  "sha256": "FC2E51C37850D1F75993675E22E014B7C40E8A66B1F84BA352617C6447637106",
   "url": "https://github.com/yanyuan-cn/xiaoman/releases",
-  "notes": "2.14.0：新增「云端同步」——我的 → 设置 → 云端同步，填好地址和两把令牌后，每次记账/改账会把只读快照上传到自己的 Cloudflare Worker（xm.shijian.bond）；Muse 可通过只读 HTTP 接口查询概览、分类占比、月度趋势、流水、资产、预算、计划等，接口说明见 /openapi.json。手机只上传、云端只读；同步令牌与读取令牌分开，令牌仅存本机，不会写进 JSON 备份。"
+  "notes": "2.14.1：修复云端同步在部分网络下超时的问题——自动清理粘贴令牌时带进来的引号/逗号；快照改为 gzip 压缩上传（体积大幅减小）；443 端口连不上时自动尝试 Cloudflare 备用 HTTPS 端口并记住可用线路。"
 }

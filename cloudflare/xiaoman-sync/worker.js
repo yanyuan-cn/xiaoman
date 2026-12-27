@@ -153,11 +153,26 @@ function metaOf(snap, updatedAt) {
   };
 }
 
+async function readRequestBody(request) {
+  const enc = (request.headers.get('content-encoding') || '').toLowerCase();
+  if (enc.includes('gzip')) {
+    if (!request.body) return '';
+    const decompressed = request.body.pipeThrough(new DecompressionStream('gzip'));
+    return await new Response(decompressed).text();
+  }
+  return await request.text();
+}
+
 async function handleSync(request, env) {
   if (!timingSafeEqual(bearer(request), env.SYNC_TOKEN)) {
     return err(401, 'unauthorized', '同步令牌不正确');
   }
-  const body = await request.text();
+  let body;
+  try {
+    body = await readRequestBody(request);
+  } catch {
+    return err(400, 'bad_encoding', '请求体解压失败');
+  }
   if (body.length > 16 * 1024 * 1024) {
     return err(413, 'too_large', '快照过大（上限 16MB）');
   }
