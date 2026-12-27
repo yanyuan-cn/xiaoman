@@ -211,4 +211,7 @@ class AutoBook {
   static Future<bool> clearDirectRecord() => _call('clearDirectRecord');
 
   static Future<bool> dismissOverlay() => _call('dismissOverlay');
+
+  /// 通知无障碍服务：5 秒后把当前窗口的文字 dump 到「最近识别」里（测试读屏）。
+  static Future<bool> requestTestRead() => _call('testRead');
 }

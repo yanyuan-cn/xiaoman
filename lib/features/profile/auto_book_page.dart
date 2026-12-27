@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/auto_book.dart';
@@ -43,6 +45,23 @@ class _AutoBookPageState extends State<AutoBookPage>
       _status = s;
       _loading = false;
     });
+  }
+
+  Future<void> _testRead() async {
+    if (mounted) {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const _TestReadDialog(),
+      );
+    }
+    // 倒计时结束后轮询无障碍服务 dump 的结果（最多 6 秒）。
+    for (int i = 0; i < 12; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      final AutoBookStatus? s = await AutoBook.status();
+      if (s?.lastEvent?.result.startsWith('测试读屏') == true) break;
+    }
+    await _load();
   }
 
   Future<void> _toggleEnabled(bool value) async {
@@ -265,6 +284,17 @@ class _AutoBookPageState extends State<AutoBookPage>
                 child: Text('最近识别', style: Xm.text(12, FontWeight.w600)),
               ),
               InkWell(
+                onTap: _testRead,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  child: Text(
+                    '测试读屏',
+                    style: Xm.text(12, FontWeight.w600, color: Xm.brand),
+                  ),
+                ),
+              ),
+              InkWell(
                 onTap: _load,
                 borderRadius: BorderRadius.circular(8),
                 child: Padding(
@@ -410,7 +440,7 @@ class _AutoBookPageState extends State<AutoBookPage>
       '点「发送通知」→ 允许小满发通知；再点「显示悬浮窗」→ 允许小满显示在其他应用上层，这样识别到支付后才能直接在当前屏幕弹出确认卡片。',
       '在微信 / 支付宝完成支付、看到「支付成功」页面后，小满会在当前屏幕底部弹出一张半屏确认卡片：显示金额、商户和来源。',
       '卡片上点「记一笔」会打开小满记账面板并自动填好金额、商户和来源，确认后保存；点「忽略」不记账。卡片挡到页面时，按住顶部横条往下拖（或点横条）会收成一条小胶囊，点小胶囊可以再展开。没有悬浮窗权限时会退化成一条通知提醒。',
-      '识别不了怎么办：先看上面的「最近识别」卡，确认页面文字有没有被读到、解析结果是什么；再到手机「设置 → 应用设置 → 小满」把省电策略设为「无限制」并允许「自启动」，部分系统还要在最近任务里锁定小满。',
+      '识别不了怎么办：先看上面的「最近识别」卡，确认页面文字有没有被读到、解析结果是什么；也可以点「测试读屏」，然后切到微信 / 支付宝的支付结果页面等 5 秒，小满会把那个页面读到的文字记到「最近识别」里。再到手机「设置 → 应用设置 → 小满」把省电策略设为「无限制」并允许「自启动」，部分系统还要在最近任务里锁定小满。',
       '小满不会点击任何界面、不会输入任何内容，也不会把页面文字上传到网络；识别结果只保存在本机，等你确认后才会写入账本。',
     ];
     return Column(
@@ -449,6 +479,54 @@ class _AutoBookPageState extends State<AutoBookPage>
                 ),
             ],
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TestReadDialog extends StatefulWidget {
+  const _TestReadDialog();
+
+  @override
+  State<_TestReadDialog> createState() => _TestReadDialogState();
+}
+
+class _TestReadDialogState extends State<_TestReadDialog> {
+  int _left = 5;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    AutoBook.requestTestRead();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      setState(() => _left--);
+      if (_left <= 0) {
+        _timer?.cancel();
+        Navigator.of(context).pop();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('测试读屏'),
+      content: Text(
+        '已通知无障碍服务。请切换到微信或支付宝的支付结果页面（或任意想测试的页面）停留几秒，小满会在 $_left 秒后把这个页面读到的文字记到「最近识别」里。',
+        style: Xm.text(13, FontWeight.w400, color: Xm.ink2, height: 1.55),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('我知道了'),
         ),
       ],
     );

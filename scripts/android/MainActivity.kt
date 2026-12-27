@@ -185,6 +185,10 @@ class MainActivity : FlutterActivity() {
                         AutoBillOverlay.dismiss(this)
                         result.success(true)
                     }
+                    "testRead" -> {
+                        AutoBookPrefs.setTestRequestAt(this, System.currentTimeMillis())
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }

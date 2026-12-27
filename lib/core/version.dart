@@ -1,7 +1,7 @@
 /// 版本信息。改了 pubspec 里的 version，这里也要同步改。
 const String kAppName = '小满';
-const String kAppVersion = '2.16.0';
-const int kAppBuild = 47;
+const String kAppVersion = '2.16.1';
+const int kAppBuild = 48;
 
 /// 更新清单地址。只认这一个地址，不再做多线路切换。
 const String kUpdateManifestUrl =
@@ -14,6 +14,10 @@ const String kReleasePageUrl =
 const String kRepoUrl = 'https://github.com/yanyuan-cn/xiaoman';
 
 const String kChangelog = '''
+2.16.1
+· 自动记账排查更方便：「最近识别」现在会记录每一步被过滤的原因（来源未勾选 / 页面没文字 / 没认出账单等），并新增「测试读屏」按钮——切到支付页面等 5 秒，小满会把读到的文字记下来
+· 读屏更全：页面文字和图标描述都会读；识别来源的勾选现在真正生效
+· 修复：微信 / 支付宝勾选失效导致读到也弹不出卡片的问题
 2.16.0
 · 自动记账彻底重做：改成读微信 / 支付宝「支付成功」页面的无障碍识别（前台付款不弹通知也能认到），通知识别作为兜底
 · 识别到支付后直接在当前屏幕弹出半屏确认卡片：显示金额、商户、来源，点「记一笔」自动带入；卡片挡页面时按住顶部横条往下拖可收成小胶囊，点一下再展开
