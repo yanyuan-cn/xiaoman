@@ -1,341 +1,170 @@
 package com.xiaoman.xiaoman
 
-import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.Typeface
+import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * 半屏确认卡片（类似一木记账）：识别到支付后直接盖在当前屏幕上。
- *
- * 展开态是一张卡片；往下拖卡片或点顶部把手可折叠成一条小胶囊，
- * 点小胶囊再展开——方便先看完被挡住的页面再回来记账。
- * 卡片区域之外的事件会直接穿透，不影响当前页面操作。
+ * 记账面板收起后留在屏幕底部的「小胶囊」：不遮挡页面，点一下重新展开完整的记账面板。
+ * 点右侧「忽略」丢弃这条待确认账单。
  */
 object AutoBillOverlay {
+    private var view: View? = null
 
-    private var root: FrameLayout? = null
-    private var expanded: LinearLayout? = null
-    private var collapsed: LinearLayout? = null
-    private var currentBill: Map<String, Any>? = null
-    private val handler = Handler(Looper.getMainLooper())
-    private var dragDownY = 0f
-    private var dragging = false
-
-    private const val AUTO_DISMISS_MS = 90_000L
-    private const val COLLAPSE_THRESHOLD_PX = 140f
-
-    fun isShowing(): Boolean = root != null
+    fun isShowing(): Boolean = view != null
 
     fun dismiss(ctx: Context) {
-        handler.removeCallbacksAndMessages(null)
-        root?.let { r ->
-            try {
-                (ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)?.removeView(r)
-            } catch (_: Exception) {
-            }
-        }
-        root = null
-        expanded = null
-        collapsed = null
-        currentBill = null
-        dragging = false
-    }
-
-    fun show(ctx: Context): Boolean {
-        if (!Settings.canDrawOverlays(ctx)) return false
-        val bill = AutoBookPrefs.pending(ctx) ?: return false
-        dismiss(ctx)
-        currentBill = bill
-        val appCtx = ctx.applicationContext
-        val screen = appCtx.resources.displayMetrics
-
-        val cardWidth = screen.widthPixels - dp(appCtx, 24f)
-        val exp = buildExpanded(appCtx, bill)
-        val col = buildCollapsed(appCtx, bill)
-
-        val container = FrameLayout(appCtx)
-        container.addView(exp)
-        container.addView(col)
-        root = container
-        expanded = exp
-        collapsed = col
-
-        val lp = WindowManager.LayoutParams().apply {
-            type = if (Build.VERSION.SDK_INT >= 26) {
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            } else {
-                @Suppress("DEPRECATION")
-                WindowManager.LayoutParams.TYPE_PHONE
-            }
-            width = cardWidth
-            height = WindowManager.LayoutParams.WRAP_CONTENT
-            format = android.graphics.PixelFormat.TRANSLUCENT
-            flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            y = dp(appCtx, 40f)
-        }
+        val v = view ?: return
+        view = null
         try {
-            (appCtx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)?.addView(container, lp)
+            val wm = ctx.applicationContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            wm.removeView(v)
         } catch (_: Exception) {
-            root = null
-            expanded = null
-            collapsed = null
-            currentBill = null
-            return false
         }
-        expand()
-        scheduleDismiss(ctx)
-        return true
     }
 
-    private fun scheduleDismiss(ctx: Context) {
-        handler.removeCallbacksAndMessages(null)
-        handler.postDelayed({ dismiss(ctx) }, AUTO_DISMISS_MS)
-    }
+    fun show(ctx: Context) {
+        val app = ctx.applicationContext
+        if (view != null) return
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(app)) return
+        val pending = AutoBookPrefs.pending(app) ?: return
+        val density = app.resources.displayMetrics.density
+        val night = (app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val cardColor = if (night) Color.parseColor("#1F2B24") else Color.parseColor("#FFFFFF")
+        val ink = if (night) Color.parseColor("#EDF1EE") else Color.parseColor("#1F2A24")
+        val ink2 = if (night) Color.parseColor("#A9B7AF") else Color.parseColor("#6B7A72")
+        val green = if (night) Color.parseColor("#6FB78F") else Color.parseColor("#2F6B4F")
 
-    private fun expand() {
-        expanded?.visibility = View.VISIBLE
-        collapsed?.visibility = View.GONE
-        root?.translationY = 0f
-        dragging = false
-    }
+        fun dp(v: Int): Int = (v * density).toInt()
+        fun dpf(v: Float): Float = v * density
 
-    private fun collapse() {
-        expanded?.visibility = View.GONE
-        collapsed?.visibility = View.VISIBLE
-        root?.translationY = 0f
-        dragging = false
-    }
-
-    private fun dp(ctx: Context, v: Float): Int =
-        (v * ctx.resources.displayMetrics.density).toInt()
-
-    // ---------------- expanded card ----------------
-
-    @SuppressLint("ClickableViewAccessibility")
-    private fun buildExpanded(ctx: Context, bill: Map<String, Any>): LinearLayout {
-        val type = bill["type"] as? String ?: "expense"
-        val cents = (bill["amountCents"] as? Number)?.toLong() ?: 0L
-        val merchant = bill["merchant"] as? String ?: ""
-        val source = bill["source"] as? String ?: ""
+        val type = pending["type"] as? String ?: "expense"
+        val amountCents = (pending["amountCents"] as? Number)?.toLong() ?: 0L
+        val merchant = (pending["merchant"] as? String).orEmpty()
+        val source = (pending["source"] as? String).orEmpty()
         val kind = when (type) {
             "income" -> "收入"
             "transfer" -> "转账"
             else -> "支出"
         }
-        val color = when (type) {
-            "income" -> Color.rgb(47, 107, 79)
-            "transfer" -> Color.rgb(176, 132, 66)
-            else -> Color.rgb(192, 57, 43)
+        val kindColor = when (type) {
+            "income" -> Color.parseColor("#2E8B57")
+            "transfer" -> Color.parseColor("#B08442")
+            else -> Color.parseColor("#C9563F")
         }
-        val yuan = String.format("%.2f", cents / 100.0)
+        val yuan = String.format("%.2f", amountCents / 100.0)
 
-        val card = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(ctx, 16f), dp(ctx, 4f), dp(ctx, 16f), dp(ctx, 14f))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(ctx, 20f).toFloat()
-                setColor(Color.WHITE)
-                setStroke(dp(ctx, 1f), Color.rgb(232, 237, 231))
-            }
-        }
-
-        // Drag handle: tap or drag down to collapse.
-        val handle = FrameLayout(ctx).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(ctx, 22f)
-            )
-            isClickable = true
-            setOnClickListener { collapse() }
-            setOnTouchListener { v, e ->
-                when (e.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        dragDownY = e.rawY
-                        dragging = false
-                        true
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        val dy = e.rawY - dragDownY
-                        if (dy > 8f || dragging) {
-                            dragging = true
-                            root?.translationY = dy.coerceAtLeast(0f)
-                        }
-                        true
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        if (dragging) {
-                            if ((root?.translationY ?: 0f) > COLLAPSE_THRESHOLD_PX) collapse() else expand()
-                        }
-                        dragging = false
-                        true
-                    }
-                    else -> true
-                }
-            }
-        }
-        val grabber = View(ctx).apply {
-            background = GradientDrawable().apply {
-                cornerRadius = dp(ctx, 2f).toFloat()
-                setColor(Color.rgb(214, 219, 213))
-            }
-        }
-        handle.addView(
-            grabber,
-            FrameLayout.LayoutParams(dp(ctx, 40f), dp(ctx, 4f), Gravity.CENTER)
-        )
-        card.addView(handle)
-
-        // Title row
-        val titleRow = LinearLayout(ctx).apply {
+        val root = LinearLayout(app).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-        }
-        val title = TextView(ctx).apply {
-            text = "识别到一笔$kind"
-            textSize = 12f
-            setTextColor(Color.rgb(124, 133, 126))
-            typeface = Typeface.DEFAULT
-        }
-        val src = TextView(ctx).apply {
-            text = source
-            textSize = 12f
-            setTextColor(Color.rgb(47, 107, 79))
-            setPadding(dp(ctx, 8f), 0, 0, 0)
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        titleRow.addView(title)
-        titleRow.addView(src)
-        card.addView(titleRow)
-
-        // Amount
-        val amount = TextView(ctx).apply {
-            text = "¥$yuan"
-            textSize = 32f
-            setTextColor(color)
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, dp(ctx, 4f), 0, 0)
-        }
-        card.addView(amount)
-
-        // Merchant
-        val merch = TextView(ctx).apply {
-            text = if (merchant.isBlank() || merchant == "未识别商户") "未识别商户" else merchant
-            textSize = 14f
-            setTextColor(Color.rgb(45, 52, 47))
-            typeface = Typeface.DEFAULT
-            setPadding(0, dp(ctx, 8f), 0, 0)
-        }
-        card.addView(merch)
-
-        // Buttons
-        val btnRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(ctx, 12f), 0, 0)
-        }
-        val ignore = overlayButton(
-            ctx, "忽略", Color.rgb(242, 244, 241), Color.rgb(72, 80, 74)
-        ) {
-            AutoBookPrefs.clearPending(ctx)
-            dismiss(ctx)
-            if (AutoBookPrefs.pending(ctx) != null) show(ctx)
-        }
-        val record = overlayButton(
-            ctx, "记一笔", Color.rgb(47, 107, 79), Color.WHITE
-        ) {
-            AutoBookPrefs.setDirectRecord(ctx, true)
-            dismiss(ctx)
-            val i = Intent(ctx, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+            setPadding(dp(12), dp(10), dp(10), dp(10))
+            background = GradientDrawable().apply {
+                setColor(cardColor)
+                cornerRadius = dpf(22f)
+                setStroke(dp(1), if (night) Color.parseColor("#2F3F36") else Color.parseColor("#E5EAE5"))
             }
-            try {
-                ctx.startActivity(i)
-            } catch (_: Exception) {
-            }
+            elevation = dpf(6f)
         }
-        val gap = View(ctx).apply { layoutParams = LinearLayout.LayoutParams(dp(ctx, 10f), 0) }
-        btnRow.addView(ignore, LinearLayout.LayoutParams(0, dp(ctx, 44f), 1f))
-        btnRow.addView(gap)
-        btnRow.addView(record, LinearLayout.LayoutParams(0, dp(ctx, 44f), 1f))
-        card.addView(btnRow)
-        return card
-    }
 
-    private fun overlayButton(
-        ctx: Context,
-        label: String,
-        bg: Int,
-        fg: Int,
-        onClick: () -> Unit
-    ): TextView {
-        return TextView(ctx).apply {
-            text = label
-            textSize = 15f
-            setTextColor(fg)
-            typeface = Typeface.DEFAULT_BOLD
+        val badge = TextView(app).apply {
+            text = kind.substring(0, 1)
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             gravity = Gravity.CENTER
-            isClickable = true
             background = GradientDrawable().apply {
-                cornerRadius = dp(ctx, 14f).toFloat()
-                setColor(bg)
+                setColor(kindColor)
+                cornerRadius = dpf(14f)
             }
-            setOnClickListener { onClick() }
+            layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
         }
-    }
+        root.addView(badge)
 
-    // ---------------- collapsed pill ----------------
-
-    private fun buildCollapsed(ctx: Context, bill: Map<String, Any>): LinearLayout {
-        val type = bill["type"] as? String ?: "expense"
-        val cents = (bill["amountCents"] as? Number)?.toLong() ?: 0L
-        val kind = when (type) {
-            "income" -> "收入"
-            "transfer" -> "转账"
-            else -> "支出"
+        val texts = LinearLayout(app).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginStart = dp(10) }
         }
-        val yuan = String.format("%.2f", cents / 100.0)
+        val title = TextView(app).apply {
+            text = "待确认$kind ¥$yuan"
+            setTextColor(ink)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            maxLines = 1
+        }
+        val sub = TextView(app).apply {
+            val tail = if (merchant.isNotBlank() && merchant != "未识别商户") "$merchant · " else ""
+            text = "${tail}${source.ifEmpty { "自动记账" }} · 点一下展开记账"
+            setTextColor(ink2)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        texts.addView(title)
+        texts.addView(sub)
+        root.addView(texts)
 
-        val pill = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(ctx, 16f), dp(ctx, 8f), dp(ctx, 8f), dp(ctx, 8f))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(ctx, 26f).toFloat()
-                setColor(Color.argb(242, 255, 255, 255))
-                setStroke(dp(ctx, 1f), Color.rgb(222, 230, 222))
+        val ignore = TextView(app).apply {
+            text = "忽略"
+            setTextColor(ink2)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setOnClickListener {
+                AutoBookPrefs.clearPending(app)
+                dismiss(app)
             }
-            isClickable = true
-            setOnClickListener { expand() }
         }
-        val label = TextView(ctx).apply {
-            text = "小满 · $kind ¥$yuan"
-            textSize = 13f
-            setTextColor(Color.rgb(45, 52, 47))
-            typeface = Typeface.DEFAULT_BOLD
+        root.addView(ignore)
+
+        val wm = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val screenW = app.resources.displayMetrics.widthPixels
+        val params = WindowManager.LayoutParams(
+            screenW - dp(24),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            if (Build.VERSION.SDK_INT >= 26)
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else
+                @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = dp(36)
         }
-        val open = overlayButton(ctx, "展开", Color.rgb(232, 241, 234), Color.rgb(47, 107, 79)) {
-            expand()
+
+        fun expand() {
+            dismiss(app)
+            AutoRecordActivity.start(app)
         }
-        open.setPadding(dp(ctx, 14f), dp(ctx, 6f), dp(ctx, 14f), dp(ctx, 6f))
-        pill.addView(label, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        pill.addView(open)
-        return pill
+
+        root.setOnClickListener { expand() }
+        // 轻轻往上一划也能展开
+        root.setOnTouchListener { _, ev ->
+            if (ev.action == MotionEvent.ACTION_UP) {
+                if (ev.y < 0) expand()
+            }
+            false
+        }
+
+        try {
+            wm.addView(root, params)
+            view = root
+        } catch (_: Exception) {
+            view = null
+        }
     }
 }

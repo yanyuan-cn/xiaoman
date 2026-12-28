@@ -112,7 +112,6 @@ class MainActivity : FlutterActivity() {
                                 "pending" to AutoBookPrefs.pending(this),
                                 "lastEvent" to AutoBookPrefs.lastEvent(this),
                                 "overlayAllowed" to Settings.canDrawOverlays(this),
-                                "overlayVisible" to AutoBillOverlay.isShowing(),
                                 "directRecord" to AutoBookPrefs.directRecord(this)
                             )
                         )
@@ -121,7 +120,6 @@ class MainActivity : FlutterActivity() {
                         val on = call.argument<Boolean>("enabled") ?: false
                         AutoBookPrefs.setEnabled(this, on)
                         if (!on) {
-                            AutoBillOverlay.dismiss(this)
                             AutoBookPrefs.clearAllPending(this)
                         }
                         result.success(true)
@@ -164,6 +162,10 @@ class MainActivity : FlutterActivity() {
                         AutoBookPrefs.clearPending(this)
                         result.success(true)
                     }
+                    "clearAllPending" -> {
+                        AutoBookPrefs.clearAllPending(this)
+                        result.success(true)
+                    }
                     "openOverlaySettings" -> {
                         try {
                             if (Build.VERSION.SDK_INT >= 23) {
@@ -181,10 +183,6 @@ class MainActivity : FlutterActivity() {
                         AutoBookPrefs.setDirectRecord(this, false)
                         result.success(true)
                     }
-                    "dismissOverlay" -> {
-                        AutoBillOverlay.dismiss(this)
-                        result.success(true)
-                    }
                     "testRead" -> {
                         AutoBookPrefs.setTestRequestAt(this, System.currentTimeMillis())
                         result.success(true)
@@ -197,6 +195,16 @@ class MainActivity : FlutterActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         Gallery.onActivityResult(requestCode, resultCode)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AutoBookRuntime.mainVisible = true
+    }
+
+    override fun onPause() {
+        AutoBookRuntime.mainVisible = false
+        super.onPause()
     }
 
     // ---------------- launcher icon ----------------

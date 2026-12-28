@@ -1,7 +1,7 @@
 /// 版本信息。改了 pubspec 里的 version，这里也要同步改。
 const String kAppName = '小满';
-const String kAppVersion = '2.16.1';
-const int kAppBuild = 48;
+const String kAppVersion = '2.17.0';
+const int kAppBuild = 49;
 
 /// 更新清单地址。只认这一个地址，不再做多线路切换。
 const String kUpdateManifestUrl =
@@ -14,6 +14,11 @@ const String kReleasePageUrl =
 const String kRepoUrl = 'https://github.com/yanyuan-cn/xiaoman';
 
 const String kChangelog = '''
+2.17.0
+· 自动记账弹窗重做：识别到支付后直接在当前屏幕弹出完整的记账面板（不用先跳到小满再点一次），记账后不会再弹空白的确认框
+· 记账面板可收起：按住顶部横条往下拖或点一下横条，会收成底部小胶囊，点一下再展开，不挡页面操作；在应用外也一样
+· 读屏自动填充升级：支付成功页的金额、付款商家、订单号、付款卡 / 付款方式会自动填入记一笔，并按付款方式自动选好对应的账户
+· 误识别优化：消息列表、支付宝首页等不是支付结果页的界面不再弹出记账面板
 2.16.1
 · 自动记账排查更方便：「最近识别」现在会记录每一步被过滤的原因（来源未勾选 / 页面没文字 / 没认出账单等），并新增「测试读屏」按钮——切到支付页面等 5 秒，小满会把读到的文字记下来
 · 读屏更全：页面文字和图标描述都会读；识别来源的勾选现在真正生效

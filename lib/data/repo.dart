@@ -328,6 +328,8 @@ class Repo {
     int? toAccountId,
     String? note,
     String? merchant,
+    String source = 'manual',
+    String? externalId,
   }) async {
     final int now = DateTime.now().millisecondsSinceEpoch;
     return db.insert('txns', <String, Object?>{
@@ -339,8 +341,8 @@ class Repo {
       'category_id': null,
       'note': note,
       'merchant': merchant,
-      'source': 'manual',
-      'external_id': null,
+      'source': source,
+      'external_id': externalId,
       'dedup_hash': null,
       'in_budget': 0,
       'deleted_at': null,

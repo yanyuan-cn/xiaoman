@@ -373,6 +373,8 @@ class Txn {
         return '定期扣款（自动生成）';
       case 'auto_notify':
         return '通知自动记账';
+      case 'auto_access':
+        return '屏幕自动记账';
       case 'auto_sms':
         return '短信自动记账';
       default:

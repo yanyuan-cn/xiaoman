@@ -12,6 +12,8 @@ class AutoBillDraft {
     required this.source,
     required this.packageName,
     required this.timeMs,
+    this.orderNo = '',
+    this.paymentMethod = '',
   });
 
   final String type; // 'expense' | 'income' | 'transfer'
@@ -21,6 +23,10 @@ class AutoBillDraft {
   final String source;
   final String packageName;
   final int timeMs;
+  final String orderNo;
+
+  /// 支付卡 / 付款方式（如「余额宝」「招商银行储蓄卡(6264)」）。
+  final String paymentMethod;
 
   DateTime get time => DateTime.fromMillisecondsSinceEpoch(timeMs);
 
@@ -33,6 +39,8 @@ class AutoBillDraft {
       source: (m['source'] as String?) ?? '',
       packageName: (m['packageName'] as String?) ?? '',
       timeMs: (m['timeMs'] as num?)?.toInt() ?? 0,
+      orderNo: (m['orderNo'] as String?) ?? '',
+      paymentMethod: (m['paymentMethod'] as String?) ?? '',
     );
   }
 
@@ -206,11 +214,21 @@ class AutoBook {
 
   static Future<bool> clearPending() => _call('clearPending');
 
+  static Future<bool> clearAllPending() => _call('clearAllPending');
+
+  /// 把记账面板收成底部小胶囊（记录保持待确认，点击胶囊可再次展开）。
+  static Future<bool> collapseToPill() => _call('collapseToPill');
+
+  /// 关闭透明记账面板（结束 AutoRecordActivity）。
+  static Future<void> closeRecord() async {
+    try {
+      await _call('closeRecord');
+    } catch (_) {}
+  }
+
   static Future<bool> openOverlaySettings() => _call('openOverlaySettings');
 
   static Future<bool> clearDirectRecord() => _call('clearDirectRecord');
-
-  static Future<bool> dismissOverlay() => _call('dismissOverlay');
 
   /// 通知无障碍服务：5 秒后把当前窗口的文字 dump 到「最近识别」里（测试读屏）。
   static Future<bool> requestTestRead() => _call('testRead');

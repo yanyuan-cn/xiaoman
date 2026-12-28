@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/dates.dart';
+import '../../core/auto_match.dart';
 import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
@@ -23,6 +24,11 @@ class RecordPage extends StatefulWidget {
     this.initialCategoryId,
     this.initialAmount,
     this.initialNote,
+    this.initialAccountHint,
+    this.initialMerchant,
+    this.initialSource,
+    this.initialExternalId,
+    this.onCollapse,
     this.editing,
   });
 
@@ -33,6 +39,16 @@ class RecordPage extends StatefulWidget {
   final int? initialCategoryId;
   final String? initialAmount;
   final String? initialNote;
+  /// 自动记账识别到的付款卡/付款方式，用来预选账户。
+  final String? initialAccountHint;
+  /// 自动记账识别到的商户（保存到 txn.merchant）。
+  final String? initialMerchant;
+  /// 自动记账来源标记（auto_access）。
+  final String? initialSource;
+  /// 自动记账识别到的订单号，保存到 txn.external_id。
+  final String? initialExternalId;
+  /// 自动记账面板：把面板往下收起的回调（点击/下滑顶部横条时触发）。
+  final VoidCallback? onCollapse;
   final Txn? editing;
 
   @override
@@ -77,6 +93,8 @@ class _RecordPageState extends State<RecordPage> {
   /// 打开面板时预填的金额/备注，用来判断用户改没改
   late final String _initAmount = widget.editing == null ? (widget.initialAmount ?? '') : _amount;
   late final String _initNoteText = widget.editing == null ? (widget.initialNote ?? '') : _note.text;
+  /// 付款方式已经帮我们选好了账户，之后改分类时不要用分类默认账户覆盖它。
+  bool _accountPinned = false;
 
   late bool _inBudget = widget.editing?.inBudget ?? true;
 
@@ -183,13 +201,39 @@ class _RecordPageState extends State<RecordPage> {
         break;
       }
     } else if (isNew) {
+      // 2) 付款商家对得上历史记录时，优先按商家分类
+      final String merchantText = (widget.initialNote ?? '').trim();
+      if (merchantText.length >= 2) {
+        try {
+          final List<int> ids = await widget.repo.rankedCategoriesForNote(
+            merchantText,
+            kind: _kind,
+          );
+          for (final int id in ids) {
+            TxnCategory? hit;
+            for (final TxnCategory c in categories) {
+              if (c.id == id) {
+                hit = c;
+                break;
+              }
+            }
+            if (hit == null || hit.kind != _kind) continue;
+            parent = hit.parentId ?? hit.id;
+            child = hit.parentId == null ? null : hit.id;
+            reason = '按商家';
+            break;
+          }
+        } catch (_) {}
+      }
       // 2) 这个点平时记什么
-      for (final int id in byHour) {
-        final int? top = _topOf(id, categories);
-        if (top != null) {
-          parent = top;
-          reason = '按习惯';
-          break;
+      if (parent == null) {
+        for (final int id in byHour) {
+          final int? top = _topOf(id, categories);
+          if (top != null) {
+            parent = top;
+            reason = '按习惯';
+            break;
+          }
         }
       }
       // 3) 都猜不到就沿用上次
@@ -233,12 +277,24 @@ class _RecordPageState extends State<RecordPage> {
     // 5) 账户：分类默认 → 这个分类最近用的 → 全局默认 → 最近一次记账用的
     //    → 这个点常用的 → 第一个。顺序按用户能预期的来，不让旧的「次数最多」压过最近用的。
     int? accountId = widget.editing?.accountId;
+    bool accountPinned = false;
     if (isNew) {
       bool known(int id) => accounts.any((Account a) => a.id == id);
       int? picked;
       String accReason = '';
 
-      if (parent != null) {
+      // 自动记账带了支付卡/付款方式：先按它匹配账户。
+      final int? hinted = matchAccountIdForAuto(
+        accounts,
+        paymentMethod: widget.initialAccountHint ?? '',
+        source: widget.initialSource ?? '',
+      );
+      if (hinted != null && known(hinted)) {
+        picked = hinted;
+        accReason = '按付款方式';
+      }
+
+      if (picked == null && parent != null) {
         final int? catDefault =
             categoryAccounts[child ?? parent] ?? categoryAccounts[parent];
         if (catDefault != null && known(catDefault)) {
@@ -292,6 +348,7 @@ class _RecordPageState extends State<RecordPage> {
         accReason = '沿用上次';
       }
       accountId = picked;
+      accountPinned = accReason == '按付款方式';
       if (reason.isEmpty && accReason.isNotEmpty) reason = accReason;
     }
     accountId ??= accounts.isEmpty ? null : accounts.first.id;
@@ -315,6 +372,7 @@ class _RecordPageState extends State<RecordPage> {
       _autoReason = isNew ? reason : '';
       _defaultAccount = defaultAccount;
       _categoryAccounts = categoryAccounts;
+      _accountPinned = accountPinned;
       _ready = true;
     });
     final String? prefillNote = isNew ? widget.initialNote : null;
@@ -403,7 +461,7 @@ class _RecordPageState extends State<RecordPage> {
     }
 
     int? picked;
-    if (!_accTouched) {
+    if (!_accTouched && !_accountPinned) {
       final int cid = _childId ?? child ?? pid;
       final int? catDefault = _categoryAccounts[cid] ?? _categoryAccounts[pid];
       if (catDefault != null &&
@@ -555,9 +613,13 @@ class _RecordPageState extends State<RecordPage> {
     final int? toAccount = _isTransfer
         ? (_transferExternal ? null : _toAccountId)
         : null;
+    final String? initialMerchant =
+        (widget.initialMerchant ?? '').trim().isEmpty
+            ? null
+            : widget.initialMerchant!.trim();
     final String? merchant = _isTransfer
         ? (_transferExternal ? (recipient.isEmpty ? null : recipient) : null)
-        : widget.editing?.merchant;
+        : (widget.editing?.merchant ?? initialMerchant);
 
     if (_isEditing) {
       await widget.repo.updateTxn(
@@ -582,6 +644,8 @@ class _RecordPageState extends State<RecordPage> {
         toAccountId: toAccount,
         note: note.isEmpty ? null : note,
         merchant: merchant,
+        source: widget.initialSource ?? 'manual',
+        externalId: widget.initialExternalId,
       );
     } else {
       await widget.repo.addTxn(
@@ -594,6 +658,9 @@ class _RecordPageState extends State<RecordPage> {
         inBudget: _inBudget,
         mood: mood,
         workState: scene,
+        merchant: merchant,
+        source: widget.initialSource ?? 'manual',
+        externalId: widget.initialExternalId,
       );
     }
 
@@ -661,13 +728,27 @@ class _RecordPageState extends State<RecordPage> {
           clipBehavior: Clip.antiAlias,
           child: Column(
             children: <Widget>[
-              Container(
-                width: 36,
-                height: 4,
-                margin: const EdgeInsets.only(top: 10, bottom: 12),
-                decoration: BoxDecoration(
-                  color: Xm.isDark ? const Color(0xFF33443B) : const Color(0xFFDDE3DC),
-                  borderRadius: BorderRadius.circular(2),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onCollapse,
+                onVerticalDragEnd: (DragEndDetails d) {
+                  if ((d.primaryVelocity ?? 0) > 80) widget.onCollapse?.call();
+                },
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.only(top: 10, bottom: 12),
+                  child: Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Xm.isDark
+                            ? const Color(0xFF33443B)
+                            : const Color(0xFFDDE3DC),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
                 ),
               ),
               Padding(
@@ -836,6 +917,7 @@ class _RecordPageState extends State<RecordPage> {
                   onTap: () => setState(() {
                     _accountId = a.id;
                     _accTouched = true;
+                    _accountPinned = false;
                   }),
                 ),
             ],

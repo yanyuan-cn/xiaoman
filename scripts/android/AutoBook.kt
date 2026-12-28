@@ -96,6 +96,7 @@ object AutoBookPrefs {
         "source" to o.optString("source", ""),
         "packageName" to o.optString("packageName", ""),
         "orderNo" to o.optString("orderNo", ""),
+        "paymentMethod" to o.optString("paymentMethod", ""),
         "timeMs" to o.optLong("timeMs", 0L)
     )
 
@@ -140,6 +141,7 @@ object AutoBookPrefs {
         o.put("source", bill.source)
         o.put("packageName", bill.packageName)
         o.put("orderNo", bill.orderNo)
+        o.put("paymentMethod", bill.paymentMethod)
         o.put("timeMs", System.currentTimeMillis())
         val arr = readQueue(ctx)
         arr.put(o)
@@ -152,15 +154,23 @@ object AutoBookPrefs {
         if (arr.length() == 0) return
         arr.remove(0)
         writeQueue(ctx, arr)
+        AutoBillNotifier.cancel(ctx)
     }
 
     fun clearAllPending(ctx: Context) {
         pendingPrefs(ctx).edit().remove("queue").remove("bill").apply()
+        AutoBillNotifier.cancel(ctx)
     }
 
     fun directRecord(ctx: Context): Boolean = prefs(ctx).getBoolean("direct_record", false)
     fun setDirectRecord(ctx: Context, value: Boolean) {
         prefs(ctx).edit().putBoolean("direct_record", value).apply()
+    }
+
+    /** 「测试读屏」请求时间戳；服务看到超过 5 秒后 dump 一次当前窗口。 */
+    fun testRequestAt(ctx: Context): Long = prefs(ctx).getLong("test_request_at", 0L)
+    fun setTestRequestAt(ctx: Context, value: Long) {
+        prefs(ctx).edit().putLong("test_request_at", value).apply()
     }
 
     /** 最近一次识别到的内容与结果，用于设置页排查「为什么没反应」。 */
@@ -199,8 +209,16 @@ data class ParsedBill(
     val note: String,
     val source: String,
     val packageName: String,
-    val orderNo: String = ""
+    val orderNo: String = "",
+    val paymentMethod: String = ""
 )
+
+/** 记录主界面/记账弹层是否在前台，避免重复弹窗。 */
+object AutoBookRuntime {
+    @Volatile var mainVisible: Boolean = false
+    @Volatile var recordVisible: Boolean = false
+    val appVisible: Boolean get() = mainVisible || recordVisible
+}
 
 /** 金额/商户/单号的纯文本提取，供无障碍页面解析与通知解析共用。 */
 object PaymentParser {
@@ -224,10 +242,19 @@ object PaymentParser {
     )
     private val BALANCE_HINTS = listOf("余额", "可用额度", "信用额度", "积分", "手续费", "服务费")
     private val MERCHANT_PATTERNS = listOf(
-        Regex("(?:商户全称|商户名称|商家|商户|收款方|收款人|交易对方|对方户名|对方账户|对方|付款给|转账给|支付给)\\s*[:：]?\\s*([^\\s,，。;；:：]{1,24})"),
+        Regex("(?:付款商家|收款方全称|商户全称|商户名称|商家名称|收款单位|收款商户|商家|商户|收款方|收款人|交易对方|对方户名|对方账户|对方|付款给|转账给|支付给|付款对象)\\s*[:：]?\\s*([^\\s,，。;；:：]{1,24})"),
         Regex("(?:向|给)\\s*([^\\s,，。;；]{1,20}?)\\s*(?:付款|转账|支付)"),
         Regex("在\\s*([^\\s,，。;；]{1,24}?)\\s*(?:消费|付款|支付|交易)"),
         Regex("(?:消费|付款|支付|转账)(?:商户|商家)\\s*[:：]?\\s*([^\\s,，。;；]{1,20})")
+    )
+    private val PAY_METHOD_LABELS = listOf(
+        "付款方式", "支付方式", "付款卡", "支付卡", "付款账户", "支付账户",
+        "付款渠道", "支付渠道", "扣款方式", "扣款账户", "支付银行", "银行卡"
+    )
+    private val PAY_METHOD_PATTERNS = listOf(
+        Regex("(?:付款方式|支付方式|付款卡|支付卡|付款账户|支付账户|付款渠道|支付渠道|扣款方式|扣款账户|支付银行|银行卡)\\s*[:：]?\\s*([^\\n,，。;；]{2,30})"),
+        Regex("((?:招商银行|工商银行|建设银行|农业银行|中国银行|交通银行|邮储银行|中信银行|民生银行|光大银行|平安银行|浦发银行|广发银行|华夏银行|兴业银行|北京银行|上海银行|宁波银行)[^\\s,，。;；]{0,8}(?:储蓄卡|信用卡|借记卡)?\\s*[（(]?\\d{4}[)）]?)"),
+        Regex("(花呗|余额宝|零钱通|零钱|数字人民币|云闪付)")
     )
     private val GENERIC = setOf(
         "微信支付", "支付宝", "云闪付", "支付成功", "付款成功", "交易提醒", "支付凭证",
@@ -282,6 +309,9 @@ object PaymentParser {
     /** 在整段文字里找订单/交易单号。 */
     fun orderNo(text: String): String = findOrderNo(text)
 
+    /** 在整段文字里找支付卡/付款方式（如「余额宝」「招商银行储蓄卡(6264)」）。 */
+    fun paymentMethod(text: String): String = findPaymentMethod(text)
+
     fun isBlacklisted(text: String): Boolean = BLACKLIST.any { text.contains(it) }
 
     private fun findAmount(text: String): Long? {
@@ -331,6 +361,17 @@ object PaymentParser {
         }
         return ""
     }
+
+    private fun findPaymentMethod(text: String): String {
+        for (re in PAY_METHOD_PATTERNS) {
+            val m = re.find(text) ?: continue
+            var v = m.groupValues[1].trim()
+                .trim('，', ',', '。', '.', '：', ':', '；', ';', ' ', '　')
+            if (v.length > 24) v = v.take(24)
+            if (v.isNotEmpty() && !v.contains("待支付")) return v
+        }
+        return ""
+    }
 }
 
 /**
@@ -343,7 +384,8 @@ object ScreenParser {
     private val SUCCESS_WORDS = listOf(
         "支付成功", "付款成功", "交易成功", "转账成功", "已转账", "收款成功",
         "已收款", "退款成功", "已退款", "已支付", "支付完成", "付款完成",
-        "已收下", "已到账", "收款到账"
+        "已收下", "已到账", "收款到账", "扣款成功", "已扣款", "缴费成功",
+        "付款完成", "交易完成"
     )
     private val FAIL_WORDS = listOf(
         "支付失败", "付款失败", "交易失败", "未支付", "待支付", "已取消",
@@ -353,21 +395,30 @@ object ScreenParser {
         "收款成功", "已收款", "退款成功", "已退款", "已收下", "已到账", "收款到账", "到账"
     )
     private val TRANSFER_HINTS = listOf("转账成功", "已转账", "转账给", "转账金额")
-    private val NOTIF_EXPENSE_HINTS = listOf("微信支付", "支付宝", "付款", "消费", "支付", "扣款")
-
     /**
-     * 解析一屏文字。fromNotification=true 表示来自通知栏事件（文字少，
-     * 没有「支付成功」也允许按「微信支付 ¥xx」样式识别）；否则必须出现成功词。
+     * 支付结果页的「结构特征」：只有成功词+金额还可能是消息列表里的旧消息预览，
+     * 必须同时出现这些页面组件之一，才认定当前页是支付结果页。
+     */
+    private val PAGE_MARKERS = listOf(
+        "返回商家", "账单详情", "交易详情", "支付凭证", "付款方式", "支付方式",
+        "付款卡", "支付卡", "付款账户", "支付账户", "扣款方式", "扣款账户",
+        "订单号", "交易单号", "交易号", "流水号", "付款商家", "商户名称",
+        "收款方", "收款人", "交易对方", "完成"
+    )
+    /** 信息流/消息页面特征：出现这些说明不是支付结果页。 */
+    private val FEED_WORDS = listOf("最近消息", "条新消息", "扫一扫", "收付款", "卡包", "为你推荐", "秒杀", "团购")
+    /**
+     * 解析一屏文字。无论来自通知还是页面，都必须出现「支付成功」类成功词；
+     * 这样消息列表、收益提醒、聊天页面里出现金额时不会误弹记账面板。
      */
     fun parse(pkg: String, texts: List<String>, fromNotification: Boolean): ParsedBill? {
         val joined = texts.filter { it.isNotBlank() }.distinct().joinToString("\n")
         if (joined.length < 4) return null
         if (FAIL_WORDS.any { joined.contains(it) }) return null
         val hasSuccess = SUCCESS_WORDS.any { joined.contains(it) }
-        if (!hasSuccess) {
-            if (!fromNotification) return null
-            if (!NOTIF_EXPENSE_HINTS.any { joined.contains(it) }) return null
-        }
+        if (!hasSuccess) return null
+        if (FEED_WORDS.any { joined.contains(it) }) return null
+        if (!fromNotification && PAGE_MARKERS.none { joined.contains(it) }) return null
         if (PaymentParser.isBlacklisted(joined)) return null
         val source = PaymentParser.sourceLabel(pkg)
         val type = when {
@@ -376,10 +427,62 @@ object ScreenParser {
             else -> "expense"
         }
         val amount = PaymentParser.amount(joined) ?: return null
-        val merchant = PaymentParser.merchant(joined, "", source).ifBlank { "未识别商户" }
+        var merchant = PaymentParser.merchant(joined, "", source)
+        if (merchant.isBlank()) {
+            merchant = guessMerchant(texts)
+        }
+        if (merchant.isBlank()) merchant = "未识别商户"
         val orderNo = PaymentParser.orderNo(joined)
+        var paymentMethod = PaymentParser.paymentMethod(joined)
+        if (paymentMethod.isBlank()) paymentMethod = guessPaymentMethod(texts)
         val note = if (merchant == "未识别商户") source else merchant
-        return ParsedBill(type, amount, merchant, note, source, pkg, orderNo)
+        return ParsedBill(type, amount, merchant, note, source, pkg, orderNo, paymentMethod)
+    }
+
+    /** 页面文字把「付款方式」和值拆成上下两个节点时，在这一列里找值。 */
+    private fun guessPaymentMethod(texts: List<String>): String {
+        val labels = listOf(
+            "付款方式", "支付方式", "付款卡", "支付卡", "付款账户", "支付账户",
+            "付款渠道", "支付渠道", "扣款方式", "扣款账户", "支付银行", "银行卡"
+        )
+        val card = Regex(
+            "(?:招商银行|工商银行|建设银行|农业银行|中国银行|交通银行|邮储银行|中信银行|民生银行|光大银行|平安银行|浦发银行|广发银行|华夏银行|兴业银行|北京银行|上海银行|宁波银行)[^\\s,，。;；]{0,8}(?:储蓄卡|信用卡|借记卡)?\\s*[（(]?\\d{4}[)）]?"
+        )
+        for (t in texts) {
+            val cardMatch = card.find(t)
+            if (cardMatch != null) return cardMatch.value.trim()
+        }
+        for (i in texts.indices) {
+            val raw = texts[i].trim()
+            val label = labels.firstOrNull { raw.contains(it) } ?: continue
+            val rest = raw.substringAfter(label).trim(' ', '：', ':', '　')
+            if (rest.isNotEmpty() && !labels.any { rest == it }) return rest.take(24)
+            if (i + 1 < texts.size) {
+                val next = texts[i + 1].trim()
+                if (next.isNotEmpty() && !labels.any { next.contains(it) }) return next.take(24)
+            }
+        }
+        return ""
+    }
+
+    /** 页面文字里没有「商家：」这种明确标记时，猜第一行像商户名的文字。 */
+    private fun guessMerchant(texts: List<String>): String {
+        val stop = setOf(
+            "返回商家", "完成", "确定", "取消", "付款方式", "账单详情", "查看详情",
+            "详情", "服务通知", "首页", "我的", "扫一扫", "收付款", "今天", "昨日",
+            "通知", "待支付", "支付成功", "付款成功", "交易成功", "转账成功"
+        )
+        for (t in texts) {
+            val v = t.trim().trim('，', ',', '。', '：', ':', '；', ';', ' ', '　')
+            if (v.length < 2 || v.length > 20) continue
+            if (v in stop) continue
+            if (SUCCESS_WORDS.any { v.contains(it) }) continue
+            if (FAIL_WORDS.any { v.contains(it) }) continue
+            if (v.contains("元") || v.contains("¥") || v.contains("￥")) continue
+            if (v.any { it.isDigit() }) continue
+            return v
+        }
+        return ""
     }
 }
 
@@ -405,8 +508,8 @@ object AutoBillNotifier {
         if (!AutoBookPrefs.notificationsEnabled(ctx)) return
         ensureChannel(ctx)
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        val intent = Intent(ctx, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        val intent = Intent(ctx, AutoRecordActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val flags = if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE else PendingIntent.FLAG_UPDATE_CURRENT
         val pi = PendingIntent.getActivity(ctx, 4502, intent, flags)
@@ -443,6 +546,14 @@ object AutoBillNotifier {
             nm.notify(NOTIFY_ID, n.build())
         } catch (_: SecurityException) {
             // Notifications are not allowed; the bill is still stored as pending.
+        }
+    }
+
+    fun cancel(ctx: Context) {
+        try {
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            nm.cancel(NOTIFY_ID)
+        } catch (_: Exception) {
         }
     }
 }

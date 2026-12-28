@@ -80,17 +80,17 @@ class AutoBookAccessibilityService : AccessibilityService() {
                 diag(ctx, pkg, preview.take(120), "页面有金额但没匹配上规则", "未识别为账单")
                 return
             }
-            val dedupKey = if (bill.orderNo.isNotEmpty()) "$pkg|${bill.orderNo}" else "$pkg|${bill.type}|${bill.amountCents}|${bill.merchant}"
+            val dedupKey = if (bill.orderNo.isNotEmpty()) "$pkg|${bill.orderNo}" else "$pkg|${bill.type}|${bill.amountCents}"
             if (!AutoBookPrefs.allowDedup(ctx, dedupKey)) return
             AutoBookPrefs.putPending(ctx, bill)
             val kind = when (bill.type) { "income" -> "收入"; "transfer" -> "转账"; else -> "支出" }
             val yuan = String.format("%.2f", bill.amountCents / 100.0)
             AutoBookPrefs.setLastEvent(ctx, pkg, "", preview.take(120), "已识别：$kind ¥$yuan · ${bill.merchant}")
-            if (Settings.canDrawOverlays(ctx) && AutoBillOverlay.show(ctx)) {
-                // 悬浮卡片已直接显示在当前屏幕上，不再发通知。
-            } else {
-                AutoBillNotifier.notify(ctx, bill)
-            }
+            // 小满自己在前台时由 Flutter 的记账弹层直接取走 pending；
+            // 在别的应用里识别到时，直接用透明 FlutterActivity 弹完整的记账面板。
+            if (AutoBookRuntime.appVisible) return
+            if (Settings.canDrawOverlays(ctx) && AutoRecordActivity.start(ctx)) return
+            AutoBillNotifier.notify(ctx, bill)
         } catch (_: Exception) {
         }
     }

@@ -8,6 +8,7 @@ import 'core/theme_mode.dart';
 import 'data/db.dart';
 import 'data/repo.dart';
 import 'features/home/root_page.dart';
+import 'features/record/auto_record_app.dart';
 import 'state/data_bus.dart';
 import 'ui/auto_bill_prompt.dart';
 import 'ui/splash.dart';
@@ -26,6 +27,22 @@ Future<void> main() async {
   await CloudSyncManager.instance.attach(repo);
   await applyHighRefreshRate();
   runApp(XiaomanApp(repo: repo));
+}
+
+/// 透明 Activity（AutoRecordActivity）的独立入口：
+/// 不启动主界面，只弹完整的记账面板，保存后关闭回到原来的应用。
+@pragma('vm:entry-point')
+Future<void> autoRecordMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final Repo repo = Repo(await openLedgerDb());
+  final XmThemeMode mode =
+      ThemeController.parse(await repo.getSetting('theme_mode'));
+  final bool platformDark =
+      WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+          Brightness.dark;
+  Xm.setDark(mode == XmThemeMode.dark ||
+      (mode == XmThemeMode.system && platformDark));
+  runApp(AutoRecordApp(repo: repo));
 }
 
 class XiaomanApp extends StatefulWidget {

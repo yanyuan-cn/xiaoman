@@ -163,6 +163,25 @@ if ($text -notmatch 'AutoBookAccessibilityService') {
     Write-Host 'Accessibility service installed.' -ForegroundColor Green
 }
 
+# --- Automatic bookkeeping: transparent Flutter activity for the record sheet ---
+if ($text -notmatch 'AutoRecordActivity') {
+    $rec = @"
+        <activity
+            android:name=".AutoRecordActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:theme="@style/AutoRecordTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize" />
+
+"@
+    $text = $text.Replace('</application>', $rec + '    </application>')
+    Write-Host 'AutoRecordActivity installed.' -ForegroundColor Green
+}
+
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText($manifest, $text, $utf8NoBom)
 
@@ -173,10 +192,12 @@ $kotlinDst = Join-Path $root 'android\app\src\main\kotlin\com\xiaoman\xiaoman'
 if (Test-Path $kotlinSrc) {
     New-Item -ItemType Directory -Force -Path $kotlinDst | Out-Null
     Copy-Item (Join-Path $kotlinSrc '*.kt') $kotlinDst -Force
-    $stale = Join-Path $kotlinDst 'AutoBookService.kt'
-    if (Test-Path $stale) {
-        Remove-Item $stale -Force
-        Write-Host 'Stale AutoBookService.kt removed.' -ForegroundColor Yellow
+    foreach ($name in @('AutoBookService.kt')) {
+        $stale = Join-Path $kotlinDst $name
+        if (Test-Path $stale) {
+            Remove-Item $stale -Force
+            Write-Host ("Stale " + $name + " removed.") -ForegroundColor Yellow
+        }
     }
     Write-Host ("Kotlin sources installed: " + (Get-ChildItem $kotlinDst -Filter *.kt).Count) -ForegroundColor Green
 }
@@ -216,6 +237,20 @@ if (Test-Path $accResSrc) {
             }
         } else {
             [System.IO.File]::WriteAllText($strDst, '<resources>' + $add + '</resources>', $utf8NoBom)
+        }
+    }
+    $styleSrc = Join-Path $accResSrc 'values\styles.xml'
+    if (Test-Path $styleSrc) {
+        $styleDst = Join-Path $resDst 'values\styles.xml'
+        $add = [System.IO.File]::ReadAllText($styleSrc)
+        $add = [regex]::Replace($add, '<\?xml[^>]*\?>', '')
+        $add = $add.Replace('<resources>', '').Replace('</resources>', '')
+        if (Test-Path $styleDst) {
+            $cur = [System.IO.File]::ReadAllText($styleDst)
+            if ($cur -notmatch 'AutoRecordTheme') {
+                $merged = $cur.Replace('</resources>', $add + '</resources>')
+                [System.IO.File]::WriteAllText($styleDst, $merged, $utf8NoBom)
+            }
         }
     }
     Write-Host 'Accessibility resources installed.' -ForegroundColor Green
