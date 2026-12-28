@@ -68,6 +68,7 @@ class _RecordPageState extends State<RecordPage> {
   int _mood = 0;
   String? _scene;
   final TextEditingController _note = TextEditingController();
+  final TextEditingController _orderNo = TextEditingController();
   Timer? _noteDebounce;
 
   List<Account> _accounts = const <Account>[];
@@ -93,6 +94,13 @@ class _RecordPageState extends State<RecordPage> {
   /// 打开面板时预填的金额/备注，用来判断用户改没改
   late final String _initAmount = widget.editing == null ? (widget.initialAmount ?? '') : _amount;
   late final String _initNoteText = widget.editing == null ? (widget.initialNote ?? '') : _note.text;
+  late final String _initOrderNo = widget.editing == null
+      ? (widget.initialExternalId ?? '')
+      : (widget.editing!.externalId ?? '');
+  /// 重复记账提醒（显示在完成按钮上方）。
+  String _dupWarning = '';
+  /// 已经确认过「仍要记账」，下次点按钮直接保存。
+  bool _dupConfirmed = false;
   /// 付款方式已经帮我们选好了账户，之后改分类时不要用分类默认账户覆盖它。
   bool _accountPinned = false;
 
@@ -101,6 +109,16 @@ class _RecordPageState extends State<RecordPage> {
   bool get _isEditing => widget.editing != null;
   bool get _isTransfer => _kind == 'transfer';
   bool get _canSave => (parseYuanToCents(_amount) ?? 0) > 0;
+  /// 自动记账进来、或者编辑带订单号的账单时，显示订单号输入框。
+  bool get _showOrderNo {
+    if ((widget.initialSource ?? '') == 'auto_access') return true;
+    if ((widget.initialExternalId ?? '').trim().isNotEmpty) return true;
+    final Txn? e = widget.editing;
+    if (e != null && (e.source == 'auto_access' || (e.externalId ?? '').trim().isNotEmpty)) {
+      return true;
+    }
+    return false;
+  }
 
   /// 有没有未保存的改动（新记账也算，输入了金额就要拦）
   bool get _dirty {
@@ -109,6 +127,7 @@ class _RecordPageState extends State<RecordPage> {
     if (e == null) {
       return _amount != _initAmount ||
           _note.text.trim() != _initNoteText.trim() ||
+          _orderNo.text.trim() != _initOrderNo.trim() ||
           _recipient.text.trim().isNotEmpty ||
           _transferExternal ||
           _mood != 0 ||
@@ -117,6 +136,7 @@ class _RecordPageState extends State<RecordPage> {
     }
     return _amount != formatCentsPlain(e.amount) ||
         _note.text.trim() != (e.note ?? '') ||
+        _orderNo.text.trim() != _initOrderNo.trim() ||
         _recipient.text.trim() !=
             ((e.isTransfer && e.toAccountId == null) ? (e.merchant ?? '') : '') ||
         _transferExternal != (e.isTransfer && e.toAccountId == null) ||
@@ -140,6 +160,7 @@ class _RecordPageState extends State<RecordPage> {
       _mood = e.mood;
       _scene = e.workState;
       _note.text = e.note ?? '';
+      _orderNo.text = e.externalId ?? '';
       if (e.isTransfer && e.toAccountId == null) {
         _transferExternal = true;
         _recipient.text = e.merchant ?? '';
@@ -147,6 +168,7 @@ class _RecordPageState extends State<RecordPage> {
     } else {
       _amount = widget.initialAmount ?? '';
       _note.text = widget.initialNote ?? '';
+      _orderNo.text = widget.initialExternalId ?? '';
     }
     _load();
   }
@@ -155,6 +177,7 @@ class _RecordPageState extends State<RecordPage> {
   void dispose() {
     _noteDebounce?.cancel();
     _note.dispose();
+    _orderNo.dispose();
     _recipient.dispose();
     super.dispose();
   }
@@ -379,6 +402,29 @@ class _RecordPageState extends State<RecordPage> {
     if (prefillNote != null && prefillNote.trim().isNotEmpty) {
       _onNoteChanged(prefillNote);
     }
+    // 自动记账进来时先查一次是否已经记过，提醒直接显示在完成按钮上方。
+    if (isNew) {
+      final int? cents = parseYuanToCents(_amount);
+      final String m = (widget.initialMerchant ?? '').trim();
+      final String ext = _orderNo.text.trim();
+      if (ext.isNotEmpty || (cents != null && m.isNotEmpty && m != '未识别商户')) {
+        try {
+          final bool dup = await widget.repo.hasDuplicateTxn(
+            kind: _kind,
+            amount: cents ?? 0,
+            occurredAt: _date,
+            merchant: m.isEmpty ? null : m,
+            externalId: ext.isEmpty ? null : ext,
+          );
+          if (dup && mounted) {
+            setState(() {
+              _dupWarning = '已有一笔相同订单号或同商户同金额的账单，可能重复记账';
+              _dupConfirmed = true;
+            });
+          }
+        } catch (_) {}
+      }
+    }
   }
 
   TxnCategory? _catById(int id) {
@@ -501,6 +547,12 @@ class _RecordPageState extends State<RecordPage> {
   /// 备注写着商家名时，跟着历史上同一家店的分类走（写了「罗森」就记零食）。
   void _onNoteChanged(String text) {
     _noteDebounce?.cancel();
+    if (_dupWarning.isNotEmpty) {
+      setState(() {
+        _dupWarning = '';
+        _dupConfirmed = false;
+      });
+    }
     if (_isEditing || _catTouched) return;
     final String t = text.trim();
     if (t.length < 2) return;
@@ -528,6 +580,10 @@ class _RecordPageState extends State<RecordPage> {
 
   void _tapKey(String key) {
     setState(() {
+      if (_dupWarning.isNotEmpty) {
+        _dupWarning = '';
+        _dupConfirmed = false;
+      }
       if (key == '<') {
         if (_amount.isNotEmpty) {
           _amount = _amount.substring(0, _amount.length - 1);
@@ -604,7 +660,6 @@ class _RecordPageState extends State<RecordPage> {
       }
     }
 
-    setState(() => _saving = true);
     final String note = _note.text.trim();
     final String recipient = _recipient.text.trim();
     final int? categoryId = _isTransfer ? null : (_childId ?? _parentId);
@@ -620,6 +675,33 @@ class _RecordPageState extends State<RecordPage> {
     final String? merchant = _isTransfer
         ? (_transferExternal ? (recipient.isEmpty ? null : recipient) : null)
         : (widget.editing?.merchant ?? initialMerchant);
+    final String orderNo = _orderNo.text.trim();
+    final String? externalId = orderNo.isEmpty ? null : orderNo;
+
+    // 重复记账提醒：第一次点完成只提醒并把按钮换成「仍要记账」，再点一次才保存。
+    if (!_dupConfirmed) {
+      bool dup = false;
+      try {
+        dup = await widget.repo.hasDuplicateTxn(
+          kind: _kind,
+          amount: cents,
+          occurredAt: _date,
+          merchant: merchant,
+          externalId: externalId,
+          excludeId: widget.editing?.id,
+        );
+      } catch (_) {}
+      if (dup) {
+        if (!mounted) return;
+        setState(() {
+          _dupWarning = '已有一笔相同订单号或同商户同金额的账单，可能重复记账';
+          _dupConfirmed = true;
+        });
+        return;
+      }
+    }
+
+    setState(() => _saving = true);
 
     if (_isEditing) {
       await widget.repo.updateTxn(
@@ -632,6 +714,7 @@ class _RecordPageState extends State<RecordPage> {
         categoryId: categoryId,
         note: note.isEmpty ? null : note,
         merchant: merchant,
+        externalId: externalId,
         inBudget: _inBudget,
         mood: mood,
         workState: scene,
@@ -645,7 +728,7 @@ class _RecordPageState extends State<RecordPage> {
         note: note.isEmpty ? null : note,
         merchant: merchant,
         source: widget.initialSource ?? 'manual',
-        externalId: widget.initialExternalId,
+        externalId: externalId,
       );
     } else {
       await widget.repo.addTxn(
@@ -660,7 +743,7 @@ class _RecordPageState extends State<RecordPage> {
         workState: scene,
         merchant: merchant,
         source: widget.initialSource ?? 'manual',
-        externalId: widget.initialExternalId,
+        externalId: externalId,
       );
     }
 
@@ -956,6 +1039,20 @@ class _RecordPageState extends State<RecordPage> {
             textInputAction: TextInputAction.done,
           ),
         ),
+        if (_showOrderNo)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: XmField(
+              controller: _orderNo,
+              hint: '订单号（自动识别，可修改）',
+              maxLength: 60,
+              onChanged: (String _) => setState(() {
+                _dupWarning = '';
+                _dupConfirmed = false;
+              }),
+              textInputAction: TextInputAction.done,
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
           child: Row(
@@ -1113,6 +1210,22 @@ class _RecordPageState extends State<RecordPage> {
                 for (final String k in row) Expanded(child: _key(k)),
               ],
             ),
+          if (_dupWarning.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+              child: Row(
+                children: <Widget>[
+                  Icon(Icons.info_outline_rounded, size: 14, color: Xm.gold),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      _dupWarning,
+                      style: Xm.text(11.5, FontWeight.w500, color: Xm.gold),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           Padding(
             padding: EdgeInsets.fromLTRB(
               10,
@@ -1136,7 +1249,11 @@ class _RecordPageState extends State<RecordPage> {
                     onTap: _saving ? null : _save,
                     child: Center(
                       child: Text(
-                        _saving ? '保存中…' : (_isEditing ? '保存修改' : '完成'),
+                        _saving
+                            ? '保存中…'
+                            : _dupConfirmed
+                                ? '仍要记账'
+                                : (_isEditing ? '保存修改' : '完成'),
                         style: Xm.text(
                           15,
                           FontWeight.w600,

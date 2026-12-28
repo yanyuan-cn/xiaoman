@@ -44,6 +44,12 @@ int? matchAccountIdForAuto(
         if (pm.contains(alias)) alias,
   ];
 
+  // 括号里的备注，如「支付宝小荷包(😘私房钱)」→ 私房钱
+  final Match? remarkMatch = RegExp(r'[（(]([^()（）]{1,16})[)）]').firstMatch(pm);
+  final String remark = remarkMatch == null
+      ? ''
+      : remarkMatch.group(1)!.replaceAll(RegExp(r'[^\u4e00-\u9fa5A-Za-z0-9]'), '');
+
   int score(Account a) {
     final String name = a.displayName;
     int s = 0;
@@ -75,6 +81,14 @@ int? matchAccountIdForAuto(
         s += 30;
       }
     }
+    if (pm.contains('小荷包')) {
+      if (name.contains('小荷包')) {
+        s += 60;
+      } else if (name.contains('支付宝')) {
+        s += 30;
+      }
+    }
+    if (remark.length >= 2 && name.contains(remark)) s += 80;
     if (pm.contains('零钱') || pm.contains('微信')) {
       if (name.contains('零钱')) {
         s += 60;

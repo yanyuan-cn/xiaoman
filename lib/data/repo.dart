@@ -227,6 +227,52 @@ class Repo {
     return rows.isNotEmpty;
   }
 
+  /// 自动记账重复检测：同订单号，或同一天内收支类型、金额、商户都相同的账单。
+  Future<bool> hasDuplicateTxn({
+    required String kind,
+    required int amount,
+    required DateTime occurredAt,
+    String? merchant,
+    String? externalId,
+    int? excludeId,
+  }) async {
+    final String ext = (externalId ?? '').trim();
+    if (ext.isNotEmpty) {
+      final List<Map<String, Object?>> rows = await db.query(
+        'txns',
+        columns: <String>['id'],
+        where:
+            'external_id = ? AND deleted_at IS NULL${excludeId == null ? '' : ' AND id != ?'}',
+        whereArgs: <Object>[ext, if (excludeId != null) excludeId],
+        limit: 1,
+      );
+      if (rows.isNotEmpty) return true;
+    }
+    final String? m = merchant?.trim();
+    if (m == null || m.isEmpty || m == '未识别商户' || amount <= 0) return false;
+    final DateTime start =
+        DateTime(occurredAt.year, occurredAt.month, occurredAt.day);
+    final DateTime end = start.add(const Duration(days: 1));
+    final List<Map<String, Object?>> rows = await db.query(
+      'txns',
+      columns: <String>['id'],
+      where:
+          'deleted_at IS NULL AND kind = ? AND amount = ? AND merchant = ? '
+          'AND occurred_at >= ? AND occurred_at < ?'
+          '${excludeId == null ? '' : ' AND id != ?'}',
+      whereArgs: <Object>[
+        kind,
+        amount,
+        m,
+        toUtcMs(start),
+        toUtcMs(end),
+        if (excludeId != null) excludeId,
+      ],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
   Future<void> softDelete(int id) async {    await db.update(
       'txns',
       <String, Object?>{'deleted_at': DateTime.now().millisecondsSinceEpoch},
@@ -292,6 +338,7 @@ class Repo {
     int? categoryId,
     String? note,
     String? merchant,
+    String? externalId,
     bool inBudget = true,
     int mood = 0,
     String? workState,
@@ -307,6 +354,7 @@ class Repo {
         'category_id': categoryId,
         'note': note,
         'merchant': merchant,
+        'external_id': externalId,
         'in_budget': inBudget ? 1 : 0,
         'mood': mood,
         'work_state': workState,

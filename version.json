@@ -1,8 +1,8 @@
 {
-  "versionCode": 49,
-  "versionName": "2.17.0",
-  "apkUrl": "https://github.com/yanyuan-cn/xiaoman/releases/download/v2.17.0/app-release.apk",
-  "sha256": "BF267C000CF4C9ED7A56B7A552EE59B0EE78B376293218BC8A302886EE85719B",
+  "versionCode": 50,
+  "versionName": "2.18.0",
+  "apkUrl": "https://github.com/yanyuan-cn/xiaoman/releases/download/v2.18.0/app-release.apk",
+  "sha256": "9E19DB4E90DC784F0F117AFCFD8B4095DBB5FDAF184FFF596D47D2B8496E8826",
   "url": "https://github.com/yanyuan-cn/xiaoman/releases",
-  "notes": "2.17.0：自动记账弹窗重做——识别到支付后直接在对方的界面上弹出完整记账面板，不用先跳回小满；面板往下收成小胶囊不挡操作；支付成功页的金额、商户、订单号、付款方式自动填入并匹配付款账户；消息列表、支付宝首页这类页面不再误弹。"
+  "notes": "2.18.0：自动记账识别补齐账单详情页（裸金额 -5.00 / 1.00 也能识别）；手动重新点开支付详情页会再次弹窗；自动记账弹窗新增订单号输入框并自动填充；重复记账在完成按钮上方提醒并二次确认；支持小荷包括号备注匹配账户。"
 }

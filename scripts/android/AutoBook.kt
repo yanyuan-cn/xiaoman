@@ -133,6 +133,19 @@ object AutoBookPrefs {
     }
 
     fun putPending(ctx: Context, bill: ParsedBill) {
+        val arr0 = readQueue(ctx)
+        for (i in 0 until arr0.length()) {
+            val old = arr0.optJSONObject(i) ?: continue
+            val same = if (bill.orderNo.isNotEmpty()) {
+                old.optString("orderNo", "") == bill.orderNo
+            } else {
+                old.optString("packageName", "") == bill.packageName &&
+                    old.optString("type", "") == bill.type &&
+                    old.optLong("amountCents", 0L) == bill.amountCents &&
+                    old.optString("merchant", "") == bill.merchant
+            }
+            if (same) return
+        }
         val o = JSONObject()
         o.put("type", bill.type)
         o.put("amountCents", bill.amountCents)
@@ -242,8 +255,8 @@ object PaymentParser {
     )
     private val BALANCE_HINTS = listOf("余额", "可用额度", "信用额度", "积分", "手续费", "服务费")
     private val MERCHANT_PATTERNS = listOf(
-        Regex("(?:付款商家|收款方全称|商户全称|商户名称|商家名称|收款单位|收款商户|商家|商户|收款方|收款人|交易对方|对方户名|对方账户|对方|付款给|转账给|支付给|付款对象)\\s*[:：]?\\s*([^\\s,，。;；:：]{1,24})"),
-        Regex("(?:向|给)\\s*([^\\s,，。;；]{1,20}?)\\s*(?:付款|转账|支付)"),
+        Regex("(?:付款商家|收款方全称|商户全称|商户名称|商家名称|收款单位|收款商户|商家|商户|收款方|收款人|交易对方|对方户名|对方账户|对方|付款给|转账给|支付给|付款对象)\\s*[:：]?\\s*([^\\s,，。;；:：]{1,40})"),
+        Regex("(?:向|给)\\s*([^\\s,，。;；]{1,30}?)\\s*(?:付款|转账|支付)"),
         Regex("在\\s*([^\\s,，。;；]{1,24}?)\\s*(?:消费|付款|支付|交易)"),
         Regex("(?:消费|付款|支付|转账)(?:商户|商家)\\s*[:：]?\\s*([^\\s,，。;；]{1,20})")
     )
@@ -345,11 +358,11 @@ object PaymentParser {
         for (re in MERCHANT_PATTERNS) {
             val m = re.find(combined) ?: continue
             var v = m.groupValues[1].trim().trim('，', ',', '。', '.', '：', ':', '；', ';')
-            if (v.length > 20) v = v.take(20)
+            if (v.length > 30) v = v.take(30)
             if (v.isNotEmpty() && v !in GENERIC && !v.contains("余额") && !v.contains("尾号")) return v
         }
         val t = title.trim().trim('，', ',', '。', '：', ':')
-        if (t.isNotEmpty() && t !in GENERIC && t != source && t.length <= 20 && !t.contains("尾号")) return t
+        if (t.isNotEmpty() && t !in GENERIC && t != source && t.length <= 30 && !t.contains("尾号")) return t
         return ""
     }
 
@@ -403,7 +416,8 @@ object ScreenParser {
         "返回商家", "账单详情", "交易详情", "支付凭证", "付款方式", "支付方式",
         "付款卡", "支付卡", "付款账户", "支付账户", "扣款方式", "扣款账户",
         "订单号", "交易单号", "交易号", "流水号", "付款商家", "商户名称",
-        "收款方", "收款人", "交易对方", "完成"
+        "商户全称", "收款方", "收款方全称", "收款人", "交易对方", "当前状态",
+        "支付时间", "商品说明", "商品", "收单机构", "商户单号", "完成"
     )
     /** 信息流/消息页面特征：出现这些说明不是支付结果页。 */
     private val FEED_WORDS = listOf("最近消息", "条新消息", "扫一扫", "收付款", "卡包", "为你推荐", "秒杀", "团购")
@@ -426,7 +440,7 @@ object ScreenParser {
             TRANSFER_HINTS.any { joined.contains(it) } -> "transfer"
             else -> "expense"
         }
-        val amount = PaymentParser.amount(joined) ?: return null
+        val amount = PaymentParser.amount(joined) ?: pageAmount(texts) ?: return null
         var merchant = PaymentParser.merchant(joined, "", source)
         if (merchant.isBlank()) {
             merchant = guessMerchant(texts)
@@ -437,6 +451,25 @@ object ScreenParser {
         if (paymentMethod.isBlank()) paymentMethod = guessPaymentMethod(texts)
         val note = if (merchant == "未识别商户") source else merchant
         return ParsedBill(type, amount, merchant, note, source, pkg, orderNo, paymentMethod)
+    }
+
+    private val BARE_AMOUNT = Regex("^[+\\-−]?\\s*[¥￥]?\\s*([0-9]{1,3}(?:,[0-9]{3})*|[0-9]+)\\.[0-9]{1,2}$")
+
+    /**
+     * 微信/支付宝的「账单详情」页金额只显示裸数字（如「-5.00」「1.00」），
+     * 没有任何货币前缀或「元」字，所以单独按整行 token 匹配一次。
+     */
+    private fun pageAmount(texts: List<String>): Long? {
+        for (t in texts) {
+            val v = t.trim()
+            if (v.isEmpty() || v.length > 14) continue
+            val m = BARE_AMOUNT.matchEntire(v) ?: continue
+            val raw = m.groupValues[1].replace(",", "")
+            val value = raw.toDoubleOrNull() ?: continue
+            val cents = Math.round(value * 100.0)
+            if (cents in 1..100_000_000L) return cents
+        }
+        return null
     }
 
     /** 页面文字把「付款方式」和值拆成上下两个节点时，在这一列里找值。 */

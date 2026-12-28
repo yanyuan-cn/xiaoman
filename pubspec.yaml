@@ -1,7 +1,7 @@
-name: xiaoman
-description: 小满 · 本地优先的记账本
+﻿name: xiaoman
+description: 灏忔弧 路 鏈湴浼樺厛鐨勮璐︽湰
 publish_to: none
-version: 2.17.0+49
+version: 2.18.0+50
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -30,3 +30,4 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+

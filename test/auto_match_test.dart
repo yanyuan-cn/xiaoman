@@ -75,6 +75,17 @@ void main() {
     expect(matchAccountIdForAuto(accounts, source: '微信'), 2);
   });
 
+  test('支付宝小荷包括号备注匹配账户', () {
+    expect(
+      matchAccountIdForAuto(
+        accounts,
+        paymentMethod: '支付宝小荷包(😘私房钱)',
+        source: '支付宝',
+      ),
+      1,
+    );
+  });
+
   test('匹配不到时返回 null', () {
     expect(matchAccountIdForAuto(accounts), isNull);
     expect(matchAccountIdForAuto(const <Account>[], paymentMethod: '招商银行'), isNull);

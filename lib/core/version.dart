@@ -1,7 +1,7 @@
 /// 版本信息。改了 pubspec 里的 version，这里也要同步改。
 const String kAppName = '小满';
-const String kAppVersion = '2.17.0';
-const int kAppBuild = 49;
+const String kAppVersion = '2.18.0';
+const int kAppBuild = 50;
 
 /// 更新清单地址。只认这一个地址，不再做多线路切换。
 const String kUpdateManifestUrl =
@@ -14,6 +14,12 @@ const String kReleasePageUrl =
 const String kRepoUrl = 'https://github.com/yanyuan-cn/xiaoman';
 
 const String kChangelog = '''
+2.18.0
+· 自动记账识别补齐账单详情页：微信 / 支付宝详情页里不带「¥」「元」的裸金额（如 -5.00、1.00）现在也能认出来
+· 手动重开：没弹出时重新点开支付详情页也会再次触发弹窗；离开页面再回来不再被去重拦住
+· 订单号：自动记账弹窗新增订单号输入框，识别到交易单号会自动填进去，也可以手动修改
+· 重复提醒：同一订单号（或同一天同商户同金额）已经记过时，会在「完成」按钮上方提醒，按钮变成「仍要记账」，再点一次才保存
+· 账户预选：支持「支付宝小荷包(备注)」这类付款方式，按备注匹配对应账户
 2.17.0
 · 自动记账弹窗重做：识别到支付后直接在当前屏幕弹出完整的记账面板（不用先跳到小满再点一次），记账后不会再弹空白的确认框
 · 记账面板可收起：按住顶部横条往下拖或点一下横条，会收成底部小胶囊，点一下再展开，不挡页面操作；在应用外也一样

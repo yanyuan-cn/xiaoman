@@ -21,6 +21,7 @@ class AutoBookAccessibilityService : AccessibilityService() {
 
     private var lastHash = ""
     private var lastHashAt = 0L
+    private var lastWatchedPkg = ""
     private var lastDiagAt = 0L
     private val moneyHint = Regex("[¥￥$]|元|人民币|RMB|CNY|支付|付款|消费|扣款|到账|收款|退款|转账|支出|收入")
     private val handler = Handler(Looper.getMainLooper())
@@ -53,6 +54,16 @@ class AutoBookAccessibilityService : AccessibilityService() {
             if (pkg == ctx.packageName) return
             val watched = AutoBookPrefs.packages(ctx)
             if (!watched.contains(pkg)) {
+                // 离开当前正在看的支付页面（切到桌面/别的应用）时清掉同屏去重，
+                // 这样用户手动重新点开同一张支付详情页也能再次弹出确认面板。
+                if (!fromNotification &&
+                    event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+                    pkg != lastWatchedPkg
+                ) {
+                    lastHash = ""
+                    lastHashAt = 0L
+                    lastWatchedPkg = ""
+                }
                 val label = PaymentParser.sourceLabel(pkg)
                 if (label != pkg) {
                     diag(ctx, pkg, "识别来源未勾选", label, "事件已忽略：${label} 不在识别来源里")
@@ -75,13 +86,16 @@ class AutoBookAccessibilityService : AccessibilityService() {
             if (hash == lastHash && now - lastHashAt < 3000) return
             lastHash = hash
             lastHashAt = now
+            lastWatchedPkg = pkg
             val bill = ScreenParser.parse(pkg, texts, fromNotification)
             if (bill == null) {
                 diag(ctx, pkg, preview.take(120), "页面有金额但没匹配上规则", "未识别为账单")
                 return
             }
             val dedupKey = if (bill.orderNo.isNotEmpty()) "$pkg|${bill.orderNo}" else "$pkg|${bill.type}|${bill.amountCents}"
-            if (!AutoBookPrefs.allowDedup(ctx, dedupKey)) return
+            // 通知事件做时间窗口去重；读屏事件只靠上面的 3 秒同屏去重，
+            // 用户手动重新点开支付详情页时要能再次弹出确认面板。
+            if (fromNotification && !AutoBookPrefs.allowDedup(ctx, dedupKey)) return
             AutoBookPrefs.putPending(ctx, bill)
             val kind = when (bill.type) { "income" -> "收入"; "transfer" -> "转账"; else -> "支出" }
             val yuan = String.format("%.2f", bill.amountCents / 100.0)
